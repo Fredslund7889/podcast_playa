@@ -1,0 +1,459 @@
+// STATE MANAGEMENT & LOCALSTORAGE
+const STORAGE_KEY_PODCASTS = 'podflow_podcasts_v1';
+const STORAGE_KEY_EPISODES = 'podflow_episodes_v1';
+
+// DEFAULT FALLBACK MOCK DATA
+const DEFAULT_PODCASTS = [
+  {
+    id: "pod-1",
+    title: "Syntax - Tasty Web Development",
+    author: "Wes Bos & Scott Tolinski",
+    artwork: "https://images.unsplash.com/photo-1581091226825-a6a2a5aee158?w=300&auto=format&fit=crop&q=80",
+    feedUrl: "https://syntax.fm/feed.xml"
+  }
+];
+
+const DEFAULT_EPISODES = [
+  {
+    id: "ep-1",
+    podcastId: "pod-1",
+    podcastTitle: "Syntax - Tasty Web Development",
+    title: "712: Masterclass on Modern CSS Layouts & Container Queries",
+    artwork: "https://images.unsplash.com/photo-1581091226825-a6a2a5aee158?w=300&auto=format&fit=crop&q=80",
+    date: "Oct 28, 2026",
+    lengthMinutes: 48,
+    audioUrl: "https://traffic.libsyn.com/syntax/Syntax_0712.mp3",
+    status: "new" // "new" or "finished"
+  }
+];
+
+let podcasts = loadFromStorage(STORAGE_KEY_PODCASTS, DEFAULT_PODCASTS);
+let episodes = loadFromStorage(STORAGE_KEY_EPISODES, DEFAULT_EPISODES);
+
+let activeFilterId = null;
+let currentPlayingEpId = null;
+let currentSpeedIndex = 0;
+const speedOptions = [1.0, 1.25, 1.5, 2.0];
+
+// DOM ELEMENTS
+const podcastGrid = document.getElementById('podcast-grid');
+const episodesBody = document.getElementById('episodes-body');
+const podcastCount = document.getElementById('podcast-count');
+const episodeCount = document.getElementById('episode-count');
+const filterTag = document.getElementById('filter-tag');
+const filterName = document.getElementById('filter-name');
+const clearFilterBtn = document.getElementById('clear-filter-btn');
+
+// Audio & Player DOM
+const audioElement = document.getElementById('audio-element');
+const playerArt = document.getElementById('player-art');
+const playerTitle = document.getElementById('player-title');
+const playerShow = document.getElementById('player-show');
+const playBtn = document.getElementById('play-btn');
+const playIcon = document.getElementById('play-icon');
+const speedBtn = document.getElementById('speed-btn');
+const progressBar = document.getElementById('progress-bar');
+const currentTimeEl = document.getElementById('current-time');
+const totalTimeEl = document.getElementById('total-time');
+const volumeBar = document.getElementById('volume-bar');
+const skipBackBtn = document.getElementById('skip-back-btn');
+const skipFwdBtn = document.getElementById('skip-fwd-btn');
+
+// Modal DOM
+const addModal = document.getElementById('add-modal');
+const openModalBtn = document.getElementById('open-modal-btn');
+const closeModalBtn = document.getElementById('close-modal-btn');
+const addRssBtn = document.getElementById('add-rss-btn');
+const rssInput = document.getElementById('rss-input');
+const presetButtons = document.querySelectorAll('.preset-btn');
+
+// INITIALIZATION
+document.addEventListener('DOMContentLoaded', () => {
+  renderPodcasts();
+  renderEpisodes();
+  setupEventListeners();
+  setupAudioListeners();
+});
+
+// STORAGE HELPERS
+function loadFromStorage(key, fallback) {
+  const data = localStorage.getItem(key);
+  if (!data) return fallback;
+  const parsed = JSON.parse(data);
+  // Ensure status property exists on loaded episodes
+  return parsed.map(ep => ({ ...ep, status: ep.status || 'new' }));
+}
+
+function saveToStorage() {
+  localStorage.setItem(STORAGE_KEY_PODCASTS, JSON.stringify(podcasts));
+  localStorage.setItem(STORAGE_KEY_EPISODES, JSON.stringify(episodes));
+}
+
+// RENDERING FUNCTIONS
+function renderPodcasts() {
+  podcastGrid.innerHTML = '';
+  podcastCount.textContent = podcasts.length;
+
+  podcasts.forEach(pod => {
+    const card = document.createElement('div');
+    card.className = `podcast-card ${activeFilterId === pod.id ? 'active' : ''}`;
+    card.innerHTML = `
+      <div class="card-img-wrapper">
+        <img src="${pod.artwork || 'https://images.unsplash.com/photo-1478737270239-2f02b77fc618?w=300&auto=format&fit=crop&q=80'}" alt="${pod.title}">
+        <button class="card-delete-btn" data-id="${pod.id}" title="Remove Podcast">&times;</button>
+      </div>
+      <div class="card-title">${pod.title}</div>
+      <div class="card-author">${pod.author || 'Podcast'}</div>
+    `;
+
+    card.addEventListener('click', (e) => {
+      if (e.target.classList.contains('card-delete-btn')) {
+        e.stopPropagation();
+        deletePodcast(pod.id);
+      } else {
+        setFilter(pod.id);
+      }
+    });
+
+    podcastGrid.appendChild(card);
+  });
+}
+
+function renderEpisodes() {
+  episodesBody.innerHTML = '';
+  
+  let filtered = [];
+  if (activeFilterId) {
+    // When filtered by a specific podcast, show BOTH new and finished episodes for that show
+    filtered = episodes.filter(e => e.podcastId === activeFilterId);
+  } else {
+    // When viewing "New Episodes" overall, ONLY show episodes with status 'new'
+    filtered = episodes.filter(e => e.status === 'new');
+  }
+
+  // Sort episodes newest to oldest by date
+  filtered.sort((a, b) => new Date(b.date) - new Date(a.date));
+
+  episodeCount.textContent = `${filtered.length} episodes`;
+
+  filtered.forEach(ep => {
+    const isCurrent = ep.id === currentPlayingEpId;
+    const isPlaying = isCurrent && !audioElement.paused;
+    const isFinished = ep.status === 'finished';
+
+    const tr = document.createElement('tr');
+    tr.className = `${isCurrent ? 'playing' : ''} ${isFinished ? 'finished-row' : ''}`;
+
+    tr.innerHTML = `
+      <td><img src="${ep.artwork}" class="ep-art clickable-art" alt="art" title="Click to play"></td>
+      <td>
+        <div class="ep-info">
+          <span class="ep-title">${ep.title} ${isFinished ? '<span class="finished-badge">Finished</span>' : ''}</span>
+          <span class="ep-show">${ep.podcastTitle}</span>
+        </div>
+      </td>
+      <td>${ep.date}</td>
+      <td>${formatDuration(ep.lengthMinutes)}</td>
+      <td style="text-align: right; white-space: nowrap;">
+        <button class="btn-play-sm" data-id="${ep.id}" title="${isPlaying ? 'Pause' : 'Play'}">
+          ${isPlaying ? '⏸' : '▶'}
+        </button>
+        <button class="btn-status-toggle ${isFinished ? 'btn-undo' : 'btn-done'}" data-id="${ep.id}" title="${isFinished ? 'Mark as New' : 'Mark as Finished'}">
+          ${isFinished ? '↩' : '✔'}
+        </button>
+      </td>
+    `;
+
+    // Click artwork or play button to play
+    tr.querySelector('.clickable-art').addEventListener('click', () => togglePlayEpisode(ep));
+    tr.querySelector('.btn-play-sm').addEventListener('click', () => togglePlayEpisode(ep));
+
+    // Toggle finished status button
+    tr.querySelector('.btn-status-toggle').addEventListener('click', () => toggleEpisodeStatus(ep.id));
+
+    episodesBody.appendChild(tr);
+  });
+}
+
+function formatDuration(mins) {
+  if (!mins || isNaN(mins) || mins <= 0) return '--';
+  if (mins < 60) return `${mins} mins`;
+  const hours = Math.floor(mins / 60);
+  const remainingMins = mins % 60;
+  return remainingMins > 0 ? `${hours}h ${remainingMins}m` : `${hours}h`;
+}
+
+// TOGGLE FINISHED / NEW STATUS
+function toggleEpisodeStatus(epId) {
+  const ep = episodes.find(e => e.id === epId);
+  if (ep) {
+    ep.status = ep.status === 'finished' ? 'new' : 'finished';
+    saveToStorage();
+    renderEpisodes();
+  }
+}
+
+// BACKEND PROXY PARSER (via local server.js)
+async function addPodcastFromFeedUrl(feedUrl) {
+  const serverUrl = `http://localhost:3000/api/parse-feed?url=${encodeURIComponent(feedUrl)}`;
+  
+  try {
+    addRssBtn.textContent = "Fetching...";
+    addRssBtn.disabled = true;
+
+    const response = await fetch(serverUrl);
+    const data = await response.json();
+
+    if (!data.success || !data.xml) {
+      alert("Could not fetch the RSS feed via backend.");
+      return;
+    }
+
+    const parser = new DOMParser();
+    const xmlDoc = parser.parseFromString(data.xml, "text/xml");
+
+    if (xmlDoc.querySelector("parsererror")) {
+      alert("Failed to parse the RSS XML structure.");
+      return;
+    }
+
+    const channel = xmlDoc.querySelector("channel");
+    if (!channel) {
+      alert("Invalid podcast feed format.");
+      return;
+    }
+
+    const podcastId = `pod-${Date.now()}`;
+    const title = channel.querySelector("title")?.textContent || "Untitled Podcast";
+    const description = channel.querySelector("description")?.textContent || "Unknown Author";
+    
+    let artwork = "";
+    const imageTag = channel.querySelector("image > url");
+    const itunesImage = channel.getElementsByTagNameNS("http://www.itunes.com/dtds/podcast-1.0.dtd", "image")[0];
+    
+    if (imageTag) {
+      artwork = imageTag.textContent;
+    } else if (itunesImage) {
+      artwork = itunesImage.getAttribute("href");
+    }
+
+    const newPodcast = {
+      id: podcastId,
+      title: title,
+      author: description.substring(0, 40),
+      artwork: artwork || "https://images.unsplash.com/photo-1478737270239-2f02b77fc618?w=300&auto=format&fit=crop&q=80",
+      feedUrl: feedUrl
+    };
+
+    const items = xmlDoc.querySelectorAll("item");
+    const newEpisodes = [];
+
+    items.forEach((item, index) => {
+      if (index > 50) return;
+
+      const epTitle = item.querySelector("title")?.textContent || "Untitled Episode";
+      const pubDateText = item.querySelector("pubDate")?.textContent;
+      const pubDate = pubDateText ? new Date(pubDateText).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : "Recent";
+      
+      const enclosure = item.querySelector("enclosure");
+      let audioUrl = enclosure ? enclosure.getAttribute("url") : "";
+      
+      // Robust duration parser fixing random length bugs
+      const itunesDuration = item.getElementsByTagNameNS("http://www.itunes.com/dtds/podcast-1.0.dtd", "duration")[0];
+      let durationMins = 30; // fallback default
+      
+      if (itunesDuration && itunesDuration.textContent) {
+        const durText = itunesDuration.textContent.trim();
+        if (!isNaN(durText)) {
+          // It's raw seconds
+          durationMins = Math.round(parseInt(durText) / 60);
+        } else if (durText.includes(":")) {
+          // Format like HH:MM:SS or MM:SS
+          const parts = durText.split(":").map(p => parseInt(p) || 0);
+          if (parts.length === 3) {
+            durationMins = parts[0] * 60 + parts[1] + Math.round(parts[2] / 60);
+          } else if (parts.length === 2) {
+            durationMins = parts[0] + Math.round(parts[1] / 60);
+          }
+        }
+      } else if (enclosure && enclosure.getAttribute("length")) {
+        // If enclosure length is actual bytes instead of seconds, ignore it or fallback safely so it doesn't show "1 mins" incorrectly
+        // Standard RSS length attribute is file size in bytes, NOT duration! That's why it looked random before.
+        durationMins = 0; 
+      }
+
+      let epArtwork = newPodcast.artwork;
+      const epItunesImage = item.getElementsByTagNameNS("http://www.itunes.com/dtds/podcast-1.0.dtd", "image")[0];
+      if (epItunesImage) {
+        epArtwork = epItunesImage.getAttribute("href");
+      }
+
+      if (audioUrl) {
+        newEpisodes.push({
+          id: `ep-${podcastId}-${index}`,
+          podcastId: podcastId,
+          podcastTitle: newPodcast.title,
+          title: epTitle,
+          artwork: epArtwork,
+          date: pubDate,
+          lengthMinutes: durationMins,
+          audioUrl: audioUrl,
+          status: 'new'
+        });
+      }
+    });
+
+    podcasts.unshift(newPodcast);
+    episodes.push(...newEpisodes);
+    saveToStorage();
+
+    renderPodcasts();
+    renderEpisodes();
+    
+    rssInput.value = '';
+    addModal.classList.add('hidden');
+  } catch (err) {
+    console.error("Backend fetch error:", err);
+    alert("Could not connect to the local backend server. Make sure it's running (`node server.js`)!");
+  } finally {
+    addRssBtn.textContent = "Add Feed";
+    addRssBtn.disabled = false;
+  }
+}
+
+// LOGIC & CONTROLS
+function setFilter(podcastId) {
+  if (activeFilterId === podcastId) {
+    activeFilterId = null;
+    filterTag.classList.add('hidden');
+  } else {
+    activeFilterId = podcastId;
+    const pod = podcasts.find(p => p.id === podcastId);
+    filterName.textContent = pod ? pod.title : 'Filtered';
+    filterTag.classList.remove('hidden');
+  }
+  renderPodcasts();
+  renderEpisodes();
+}
+
+function deletePodcast(id) {
+  podcasts = podcasts.filter(p => p.id !== id);
+  episodes = episodes.filter(e => e.podcastId !== id);
+  if (activeFilterId === id) setFilter(null);
+  saveToStorage();
+  renderPodcasts();
+  renderEpisodes();
+}
+
+function togglePlayEpisode(ep) {
+  if (currentPlayingEpId === ep.id) {
+    if (audioElement.paused) {
+      audioElement.play();
+    } else {
+      audioElement.pause();
+    }
+  } else {
+    currentPlayingEpId = ep.id;
+    audioElement.src = ep.audioUrl;
+    audioElement.playbackRate = speedOptions[currentSpeedIndex];
+    audioElement.play().catch(e => console.error("Playback error:", e));
+
+    playerTitle.textContent = ep.title;
+    playerShow.textContent = ep.podcastTitle;
+    playerArt.src = ep.artwork;
+  }
+  renderEpisodes();
+}
+
+// AUDIO EVENT LISTENERS
+function setupAudioListeners() {
+  audioElement.addEventListener('play', () => {
+    playIcon.innerHTML = '<rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/>';
+    renderEpisodes();
+  });
+
+  audioElement.addEventListener('pause', () => {
+    playIcon.innerHTML = '<polygon points="5,3 19,12 5,21"/>';
+    renderEpisodes();
+  });
+
+  audioElement.addEventListener('timeupdate', () => {
+    if (!isNaN(audioElement.duration)) {
+      const progressPercent = (audioElement.currentTime / audioElement.duration) * 100;
+      progressBar.value = progressPercent;
+      currentTimeEl.textContent = formatTime(audioElement.currentTime);
+      totalTimeEl.textContent = formatTime(audioElement.duration);
+    }
+  });
+
+  progressBar.addEventListener('input', (e) => {
+    if (!isNaN(audioElement.duration)) {
+      const targetTime = (e.target.value / 100) * audioElement.duration;
+      audioElement.currentTime = targetTime;
+    }
+  });
+
+  volumeBar.addEventListener('input', (e) => {
+    audioElement.volume = e.target.value / 100;
+  });
+}
+
+function formatTime(seconds) {
+  const mins = Math.floor(seconds / 60);
+  const secs = Math.floor(seconds % 60);
+  return `${mins}:${secs < 10 ? '0' : ''}${secs}`;
+}
+
+// EVENT LISTENERS SETUP
+function setupEventListeners() {
+  clearFilterBtn.addEventListener('click', () => setFilter(null));
+
+  playBtn.addEventListener('click', () => {
+    if (!currentPlayingEpId && episodes.length > 0) {
+      togglePlayEpisode(episodes[0]);
+    } else if (currentPlayingEpId) {
+      if (audioElement.paused) {
+        audioElement.play();
+      } else {
+        audioElement.pause();
+      }
+    }
+  });
+
+  skipBackBtn.addEventListener('click', () => {
+    audioElement.currentTime = Math.max(0, audioElement.currentTime - 10);
+  });
+
+  skipFwdBtn.addEventListener('click', () => {
+    audioElement.currentTime = Math.min(audioElement.duration || 0, audioElement.currentTime + 30);
+  });
+
+  speedBtn.addEventListener('click', () => {
+    currentSpeedIndex = (currentSpeedIndex + 1) % speedOptions.length;
+    const newSpeed = speedOptions[currentSpeedIndex];
+    audioElement.playbackRate = newSpeed;
+    speedBtn.textContent = `${newSpeed}x`;
+  });
+
+  openModalBtn.addEventListener('click', () => addModal.classList.remove('hidden'));
+  closeModalBtn.addEventListener('click', () => addModal.classList.add('hidden'));
+
+  addRssBtn.addEventListener('click', () => {
+    const url = rssInput.value.trim();
+    if (url) {
+      addPodcastFromFeedUrl(url);
+    }
+  });
+
+  presetButtons.forEach(btn => {
+    btn.addEventListener('click', () => {
+      const preset = btn.getAttribute('data-preset');
+      let feedUrl = "";
+      if (preset === 'syntax') feedUrl = "https://syntax.fm/feed.xml";
+      if (feedUrl) {
+        rssInput.value = feedUrl;
+        addPodcastFromFeedUrl(feedUrl);
+      }
+    });
+  });
+}

@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PodFlow — Dark & Minimalist Podcast Player</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+
+  <!-- TOP HEADER -->
+  <header class="header">
+    <div class="logo">
+      <div class="logo-icon">🎙️</div>
+      <h1>PodFlow</h1>
+    </div>
+    <button id="open-modal-btn" class="btn-primary">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+      Add Feed
+    </button>
+  </header>
+
+  <!-- MAIN APP CONTAINER -->
+  <main class="app-container">
+    
+    <!-- LEFT PANE: MY PODCASTS -->
+    <section class="pane sidebar-pane">
+      <div class="pane-header">
+        <h2>My Podcasts</h2>
+        <span class="badge" id="podcast-count">0</span>
+      </div>
+
+      <div class="podcast-grid" id="podcast-grid">
+        <!-- Rendered dynamically -->
+      </div>
+    </section>
+
+    <!-- RIGHT PANE: NEW EPISODES -->
+    <section class="pane main-pane">
+      <div class="pane-header">
+        <div class="pane-title-group">
+          <h2>New Episodes</h2>
+          <span class="filter-tag hidden" id="filter-tag">
+            <span id="filter-name">Filtered</span>
+            <button id="clear-filter-btn" title="Clear filter">&times;</button>
+          </span>
+        </div>
+        <span class="subtext" id="episode-count">0 episodes</span>
+      </div>
+
+      <div class="table-container">
+        <table class="episodes-table">
+          <thead>
+            <tr>
+              <th class="col-art"></th>
+              <th class="col-title">Episode</th>
+              <th class="col-date">Uploaded</th>
+              <th class="col-length">Length</th>
+              <th class="col-action"></th>
+            </tr>
+          </thead>
+          <tbody id="episodes-body">
+            <!-- Rendered dynamically -->
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- BOTTOM STICKY AUDIO PLAYER -->
+  <footer class="player-bar">
+    <div class="player-track-info">
+      <img id="player-art" src="https://images.unsplash.com/photo-1590602847861-f357a9332bbc?w=150&auto=format&fit=crop&q=80" alt="Now Playing Artwork">
+      <div class="track-text">
+        <div id="player-title" class="track-title">No episode selected</div>
+        <div id="player-show" class="track-show">Select an episode to start listening</div>
+      </div>
+    </div>
+
+    <div class="player-controls">
+      <div class="control-buttons">
+        <button id="skip-back-btn" class="btn-icon" title="Rewind 10s">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 19l-9-7 9-7v14zM22 19l-9-7 9-7v14z"/></svg>
+        </button>
+        <button id="play-btn" class="btn-play-main" title="Play / Pause">
+          <svg id="play-icon" width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><polygon points="5,3 19,12 5,21"/></svg>
+        </button>
+        <button id="skip-fwd-btn" class="btn-icon" title="Forward 30s">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 5l9 7-9 7V5zM2 5l9 7-9 7V5z"/></svg>
+        </button>
+      </div>
+      <div class="progress-container">
+        <span id="current-time">00:00</span>
+        <input type="range" id="progress-bar" value="0" min="0" max="100">
+        <span id="total-time">00:00</span>
+      </div>
+    </div>
+
+    <div class="player-options">
+      <button id="speed-btn" class="btn-speed">1.0x</button>
+      <div class="volume-container">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"></path></svg>
+        <input type="range" id="volume-bar" value="80" min="0" max="100">
+      </div>
+    </div>
+  </footer>
+
+  <!-- ADD RSS MODAL -->
+  <div id="add-modal" class="modal-overlay hidden">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3>Add Podcast RSS Feed</h3>
+        <button id="close-modal-btn" class="close-btn">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p class="modal-desc">Paste an RSS feed URL below to subscribe and add new episodes to your feed.</p>
+        <div class="input-group">
+          <input type="url" id="rss-input" placeholder="https://example.com/podcast/rss.xml" autocomplete="off">
+          <button id="add-rss-btn" class="btn-primary">Add Feed</button>
+        </div>
+        <div class="preset-section">
+          <span class="preset-label">Or add dummy sample feeds:</span>
+          <div class="preset-buttons">
+            <button class="btn-secondary preset-btn" data-preset="tech">Add Syntax FM</button>
+            <button class="btn-secondary preset-btn" data-preset="design">Add Design Details</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- HTML5 AUDIO ELEMENT -->
+  <audio id="audio-element" preload="none"></audio>
+
+  <script src="app.js"></script>
+</body>
+</html>
