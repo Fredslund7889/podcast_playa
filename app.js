@@ -266,7 +266,16 @@ async function addPodcastFromFeedUrl(feedUrl) {
       if (index > 50) return;
 
       const epTitle = item.querySelector("title")?.textContent || "Untitled Episode";
-      const epDesc = item.querySelector("description")?.textContent || item.getElementsByTagNameNS("http://www.itunes.com/dtds/podcast-1.0.dtd", "summary")[0]?.textContent || "";
+      
+      // ROBUST DESCRIPTION EXTRACTOR: Checks content:encoded, iTunes summary, standard description, and iTunes subtitle
+      const contentEncoded = item.getElementsByTagNameNS("http://purl.org/rss/1.0/modules/content/", "encoded")[0]?.textContent;
+      const itunesSummary = item.getElementsByTagNameNS("http://www.itunes.com/dtds/podcast-1.0.dtd", "summary")[0]?.textContent;
+      const itunesSubtitle = item.getElementsByTagNameNS("http://www.itunes.com/dtds/podcast-1.0.dtd", "subtitle")[0]?.textContent;
+      const standardDesc = item.querySelector("description")?.textContent;
+
+      const rawDesc = contentEncoded || itunesSummary || standardDesc || itunesSubtitle || "";
+      const epDesc = rawDesc.trim();
+
       const pubDateText = item.querySelector("pubDate")?.textContent;
       const pubDate = pubDateText ? new Date(pubDateText).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : "Recent";
       
