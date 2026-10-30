@@ -84,6 +84,8 @@ document.addEventListener('DOMContentLoaded', () => {
   renderEpisodes();
   setupEventListeners();
   setupAudioListeners();
+  // Automatically check for new episodes on startup
+  refreshAllFeeds(true);
 });
 
 // STORAGE HELPERS
@@ -501,6 +503,11 @@ function setupEventListeners() {
     showFinishedBtn.addEventListener('click', toggleFinishedView);
   }
 
+  const refreshBtn = document.getElementById('refresh-btn');
+  if (refreshBtn) {
+    refreshBtn.addEventListener('click', () => refreshAllFeeds(false));
+  }
+
   clearFilterBtn.addEventListener('click', () => {
     activeFilterId = null;
     viewingFinishedOnly = false;
@@ -710,4 +717,125 @@ function importData(event) {
     }
   };
   reader.readAsText(file);
+}
+
+// REFRESH ALL FEEDS LOGIC
+async function refreshAllFeeds(isAutomatic = false) {
+  if (podcasts.length === 0) return;
+
+  const refreshBtn = document.getElementById('refresh-btn');
+  if (!isAutomatic && refreshBtn) {
+    refreshBtn.textContent = "Refreshing...";
+    refreshBtn.disabled = true;
+  }
+
+  let newEpisodesAdded = 0;
+
+  for (let pod of podcasts) {
+    try {
+      const serverUrl = `http://localhost:3000/api/parse-feed?url=${encodeURIComponent(pod.feedUrl)}`;
+      const response = await fetch(serverUrl);
+      const data = await response.json();
+
+      if (!data.success || !data.xml) continue;
+
+      const parser = new DOMParser();
+      const xmlDoc = parser.parseFromString(data.xml, "text/xml");
+      if (xmlDoc.querySelector("parsererror")) continue;
+
+      const items = xmlDoc.querySelectorAll("item");
+      
+      items.forEach((item, index) => {
+        if (index > 50) return;
+
+        const epTitle = item.querySelector("title")?.textContent || "Untitled Episode";
+        
+        const getTagText = (tagName) => {
+          let el = item.querySelector(tagName);
+          if (!el) {
+            const allEls = item.getElementsByTagName('*');
+            for (let e of allEls) {
+              if (e.localName.toLowerCase() === tagName.toLowerCase()) {
+                el = e;
+                break;
+              }
+            }
+          }
+          if (!el) return "";
+          if (el.childNodes && el.childNodes.length > 0) {
+            for (let child of el.childNodes) {
+              if (child.nodeType === Node.CDATA_SECTION_NODE || child.nodeType === Node.TEXT_NODE) {
+                if (child.nodeValue && child.nodeValue.trim()) {
+                  return child.nodeValue.trim();
+                }
+              }
+            }
+          }
+          return el.textContent ? el.textContent.trim() : "";
+        };
+
+        const epDesc = getTagText("description") || getTagText("summary") || getTagText("encoded") || getTagText("subtitle") || "";
+        const pubDateText = item.querySelector("pubDate")?.textContent;
+        const pubDate = pubDateText ? new Date(pubDateText).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : "Recent";
+        
+        const enclosure = item.querySelector("enclosure");
+        let audioUrl = enclosure ? enclosure.getAttribute("url") : "";
+        
+        const itunesDuration = item.getElementsByTagNameNS("http://www.itunes.com/dtds/podcast-1.0.dtd", "duration")[0];
+        let durationMins = 30;
+        
+        if (itunesDuration && itunesDuration.textContent) {
+          const durText = itunesDuration.textContent.trim();
+          if (!isNaN(durText)) {
+            durationMins = Math.round(parseInt(durText) / 60);
+          } else if (durText.includes(":")) {
+            const parts = durText.split(":").map(p => parseInt(p) || 0);
+            if (parts.length === 3) {
+              durationMins = parts[0] * 60 + parts[1] + Math.round(parts[2] / 60);
+            } else if (parts.length === 2) {
+              durationMins = parts[0] + Math.round(parts[1] / 60);
+            }
+          }
+        }
+
+        let epArtwork = pod.artwork;
+        const epItunesImage = item.getElementsByTagNameNS("http://www.itunes.com/dtds/podcast-1.0.dtd", "image")[0];
+        if (epItunesImage) {
+          epArtwork = epItunesImage.getAttribute("href");
+        }
+
+        if (audioUrl) {
+          // Check if this episode URL already exists in storage
+          const existingEp = episodes.find(e => e.audioUrl === audioUrl);
+          if (!existingEp) {
+            episodes.push({
+              id: `ep-${pod.id}-${Date.now()}-${index}`,
+              podcastId: pod.id,
+              podcastTitle: pod.title,
+              title: epTitle,
+              description: epDesc,
+              artwork: epArtwork,
+              date: pubDate,
+              lengthMinutes: durationMins,
+              audioUrl: audioUrl,
+              status: 'new'
+            });
+            newEpisodesAdded++;
+          }
+        }
+      });
+    } catch (err) {
+      console.error(`Background fetch error for feed ${pod.title}:`, err);
+    }
+  }
+
+  saveToStorage();
+  renderPodcasts();
+  renderEpisodes();
+
+  if (!isAutomatic && refreshBtn) {
+    refreshBtn.textContent = "Refresh Feeds";
+    refreshBtn.disabled = false;
+    alert(`Refresh complete! Found ${newEpisodesAdded} new episodes.`);
+  }
 }
