@@ -19,11 +19,12 @@ const DEFAULT_EPISODES = [
     podcastId: "pod-1",
     podcastTitle: "Syntax - Tasty Web Development",
     title: "712: Masterclass on Modern CSS Layouts & Container Queries",
+    description: "In this episode, Wes and Scott dive deep into modern CSS layout techniques, container queries, subgrid, and styling tricks.",
     artwork: "https://images.unsplash.com/photo-1581091226825-a6a2a5aee158?w=300&auto=format&fit=crop&q=80",
     date: "Oct 28, 2026",
     lengthMinutes: 48,
     audioUrl: "https://traffic.libsyn.com/syntax/Syntax_0712.mp3",
-    status: "new" // "new" or "finished"
+    status: "new"
   }
 ];
 
@@ -31,9 +32,12 @@ let podcasts = loadFromStorage(STORAGE_KEY_PODCASTS, DEFAULT_PODCASTS);
 let episodes = loadFromStorage(STORAGE_KEY_EPISODES, DEFAULT_EPISODES);
 
 let activeFilterId = null;
+let viewingFinishedOnly = false; // Toggle to view all finished episodes
 let currentPlayingEpId = null;
-let currentSpeedIndex = 0;
+
+// Set default playback speed index to 1.25x (index 1 in speedOptions array)
 const speedOptions = [1.0, 1.25, 1.5, 2.0];
+let currentSpeedIndex = 1; 
 
 // DOM ELEMENTS
 const podcastGrid = document.getElementById('podcast-grid');
@@ -43,6 +47,7 @@ const episodeCount = document.getElementById('episode-count');
 const filterTag = document.getElementById('filter-tag');
 const filterName = document.getElementById('filter-name');
 const clearFilterBtn = document.getElementById('clear-filter-btn');
+const showFinishedBtn = document.getElementById('show-finished-btn');
 
 // Audio & Player DOM
 const audioElement = document.getElementById('audio-element');
@@ -69,6 +74,10 @@ const presetButtons = document.querySelectorAll('.preset-btn');
 
 // INITIALIZATION
 document.addEventListener('DOMContentLoaded', () => {
+  // Set initial speed button label to match default 1.25x
+  speedBtn.textContent = `${speedOptions[currentSpeedIndex]}x`;
+  audioElement.playbackRate = speedOptions[currentSpeedIndex];
+
   renderPodcasts();
   renderEpisodes();
   setupEventListeners();
@@ -80,8 +89,7 @@ function loadFromStorage(key, fallback) {
   const data = localStorage.getItem(key);
   if (!data) return fallback;
   const parsed = JSON.parse(data);
-  // Ensure status property exists on loaded episodes
-  return parsed.map(ep => ({ ...ep, status: ep.status || 'new' }));
+  return parsed.map(ep => ({ ...ep, status: ep.status || 'new', description: ep.description || '' }));
 }
 
 function saveToStorage() {
@@ -123,15 +131,19 @@ function renderEpisodes() {
   episodesBody.innerHTML = '';
   
   let filtered = [];
-  if (activeFilterId) {
-    // When filtered by a specific podcast, show BOTH new and finished episodes for that show
+  
+  if (viewingFinishedOnly) {
+    // Show only finished episodes across all podcasts
+    filtered = episodes.filter(e => e.status === 'finished');
+  } else if (activeFilterId) {
+    // When filtered by a specific podcast, show both new and finished for that show
     filtered = episodes.filter(e => e.podcastId === activeFilterId);
   } else {
-    // When viewing "New Episodes" overall, ONLY show episodes with status 'new'
+    // Default: Show only new episodes
     filtered = episodes.filter(e => e.status === 'new');
   }
 
-  // Sort episodes newest to oldest by date
+  // Sort newest to oldest
   filtered.sort((a, b) => new Date(b.date) - new Date(a.date));
 
   episodeCount.textContent = `${filtered.length} episodes`;
@@ -144,6 +156,9 @@ function renderEpisodes() {
     const tr = document.createElement('tr');
     tr.className = `${isCurrent ? 'playing' : ''} ${isFinished ? 'finished-row' : ''}`;
 
+    // Clean up HTML tags from description snippet if present
+    const cleanDesc = ep.description ? ep.description.replace(/<[^>]*>/g, '') : 'No description available.';
+
     tr.innerHTML = `
       <td><img src="${ep.artwork}" class="ep-art clickable-art" alt="art" title="Click to play"></td>
       <td>
@@ -151,6 +166,9 @@ function renderEpisodes() {
           <span class="ep-title">${ep.title} ${isFinished ? '<span class="finished-badge">Finished</span>' : ''}</span>
           <span class="ep-show">${ep.podcastTitle}</span>
         </div>
+      </td>
+      <td>
+        <div class="ep-desc-snippet" title="${cleanDesc}">${cleanDesc}</div>
       </td>
       <td>${ep.date}</td>
       <td>${formatDuration(ep.lengthMinutes)}</td>
@@ -164,11 +182,8 @@ function renderEpisodes() {
       </td>
     `;
 
-    // Click artwork or play button to play
     tr.querySelector('.clickable-art').addEventListener('click', () => togglePlayEpisode(ep));
     tr.querySelector('.btn-play-sm').addEventListener('click', () => togglePlayEpisode(ep));
-
-    // Toggle finished status button
     tr.querySelector('.btn-status-toggle').addEventListener('click', () => toggleEpisodeStatus(ep.id));
 
     episodesBody.appendChild(tr);
@@ -183,7 +198,6 @@ function formatDuration(mins) {
   return remainingMins > 0 ? `${hours}h ${remainingMins}m` : `${hours}h`;
 }
 
-// TOGGLE FINISHED / NEW STATUS
 function toggleEpisodeStatus(epId) {
   const ep = episodes.find(e => e.id === epId);
   if (ep) {
@@ -193,7 +207,7 @@ function toggleEpisodeStatus(epId) {
   }
 }
 
-// BACKEND PROXY PARSER (via local server.js)
+// BACKEND PROXY PARSER
 async function addPodcastFromFeedUrl(feedUrl) {
   const serverUrl = `http://localhost:3000/api/parse-feed?url=${encodeURIComponent(feedUrl)}`;
   
@@ -252,23 +266,21 @@ async function addPodcastFromFeedUrl(feedUrl) {
       if (index > 50) return;
 
       const epTitle = item.querySelector("title")?.textContent || "Untitled Episode";
+      const epDesc = item.querySelector("description")?.textContent || item.getElementsByTagNameNS("http://www.itunes.com/dtds/podcast-1.0.dtd", "summary")[0]?.textContent || "";
       const pubDateText = item.querySelector("pubDate")?.textContent;
       const pubDate = pubDateText ? new Date(pubDateText).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : "Recent";
       
       const enclosure = item.querySelector("enclosure");
       let audioUrl = enclosure ? enclosure.getAttribute("url") : "";
       
-      // Robust duration parser fixing random length bugs
       const itunesDuration = item.getElementsByTagNameNS("http://www.itunes.com/dtds/podcast-1.0.dtd", "duration")[0];
-      let durationMins = 30; // fallback default
+      let durationMins = 30;
       
       if (itunesDuration && itunesDuration.textContent) {
         const durText = itunesDuration.textContent.trim();
         if (!isNaN(durText)) {
-          // It's raw seconds
           durationMins = Math.round(parseInt(durText) / 60);
         } else if (durText.includes(":")) {
-          // Format like HH:MM:SS or MM:SS
           const parts = durText.split(":").map(p => parseInt(p) || 0);
           if (parts.length === 3) {
             durationMins = parts[0] * 60 + parts[1] + Math.round(parts[2] / 60);
@@ -277,8 +289,6 @@ async function addPodcastFromFeedUrl(feedUrl) {
           }
         }
       } else if (enclosure && enclosure.getAttribute("length")) {
-        // If enclosure length is actual bytes instead of seconds, ignore it or fallback safely so it doesn't show "1 mins" incorrectly
-        // Standard RSS length attribute is file size in bytes, NOT duration! That's why it looked random before.
         durationMins = 0; 
       }
 
@@ -294,6 +304,7 @@ async function addPodcastFromFeedUrl(feedUrl) {
           podcastId: podcastId,
           podcastTitle: newPodcast.title,
           title: epTitle,
+          description: epDesc,
           artwork: epArtwork,
           date: pubDate,
           lengthMinutes: durationMins,
@@ -314,7 +325,7 @@ async function addPodcastFromFeedUrl(feedUrl) {
     addModal.classList.add('hidden');
   } catch (err) {
     console.error("Backend fetch error:", err);
-    alert("Could not connect to the local backend server. Make sure it's running (`node server.js`)!");
+    alert("Could not connect to local backend server. Make sure it's running!");
   } finally {
     addRssBtn.textContent = "Add Feed";
     addRssBtn.disabled = false;
@@ -323,6 +334,7 @@ async function addPodcastFromFeedUrl(feedUrl) {
 
 // LOGIC & CONTROLS
 function setFilter(podcastId) {
+  viewingFinishedOnly = false; // Reset finished global filter when clicking specific shows
   if (activeFilterId === podcastId) {
     activeFilterId = null;
     filterTag.classList.add('hidden');
@@ -332,6 +344,23 @@ function setFilter(podcastId) {
     filterName.textContent = pod ? pod.title : 'Filtered';
     filterTag.classList.remove('hidden');
   }
+  renderPodcasts();
+  renderEpisodes();
+}
+
+function toggleFinishedView() {
+  viewingFinishedOnly = !viewingFinishedOnly;
+  activeFilterId = null; // Clear individual show filter
+  filterTag.classList.add('hidden');
+
+  if (viewingFinishedOnly) {
+    filterName.textContent = 'Finished Episodes';
+    filterTag.classList.remove('hidden');
+    showFinishedBtn.classList.add('active-filter-btn');
+  } else {
+    showFinishedBtn.classList.remove('active-filter-btn');
+  }
+
   renderPodcasts();
   renderEpisodes();
 }
@@ -377,6 +406,18 @@ function setupAudioListeners() {
     renderEpisodes();
   });
 
+  audioElement.addEventListener('loadedmetadata', () => {
+    if (!isNaN(audioElement.duration) && currentPlayingEpId) {
+      const exactMins = Math.round(audioElement.duration / 60);
+      const ep = episodes.find(e => e.id === currentPlayingEpId);
+      if (ep && ep.lengthMinutes !== exactMins) {
+        ep.lengthMinutes = exactMins;
+        saveToStorage();
+        renderEpisodes();
+      }
+    }
+  });
+
   audioElement.addEventListener('timeupdate', () => {
     if (!isNaN(audioElement.duration)) {
       const progressPercent = (audioElement.currentTime / audioElement.duration) * 100;
@@ -406,7 +447,19 @@ function formatTime(seconds) {
 
 // EVENT LISTENERS SETUP
 function setupEventListeners() {
-  clearFilterBtn.addEventListener('click', () => setFilter(null));
+  // Finished button listener
+  if (showFinishedBtn) {
+    showFinishedBtn.addEventListener('click', toggleFinishedView);
+  }
+
+  clearFilterBtn.addEventListener('click', () => {
+    activeFilterId = null;
+    viewingFinishedOnly = false;
+    filterTag.classList.add('hidden');
+    if (showFinishedBtn) showFinishedBtn.classList.remove('active-filter-btn');
+    renderPodcasts();
+    renderEpisodes();
+  });
 
   playBtn.addEventListener('click', () => {
     if (!currentPlayingEpId && episodes.length > 0) {
