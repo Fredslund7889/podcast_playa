@@ -268,13 +268,25 @@ async function addPodcastFromFeedUrl(feedUrl) {
       const epTitle = item.querySelector("title")?.textContent || "Untitled Episode";
       
       // ROBUST DESCRIPTION EXTRACTOR: Checks content:encoded, iTunes summary, standard description, and iTunes subtitle
-      const contentEncoded = item.getElementsByTagNameNS("http://purl.org/rss/1.0/modules/content/", "encoded")[0]?.textContent;
-      const itunesSummary = item.getElementsByTagNameNS("http://www.itunes.com/dtds/podcast-1.0.dtd", "summary")[0]?.textContent;
-      const itunesSubtitle = item.getElementsByTagNameNS("http://www.itunes.com/dtds/podcast-1.0.dtd", "subtitle")[0]?.textContent;
-      const standardDesc = item.querySelector("description")?.textContent;
+      // Safe extractor function for text or CDATA nodes
+            const getSafeText = (element) => {
+              if (!element) return "";
+              // If it has child nodes, check for CDATA_SECTION_NODE (type 4) or text content
+              for (let child of element.childNodes) {
+                if (child.nodeType === Node.CDATA_SECTION_NODE || child.nodeType === Node.TEXT_NODE) {
+                  return child.nodeValue.trim();
+                }
+              }
+              return element.textContent ? element.textContent.trim() : "";
+            };
 
-      const rawDesc = contentEncoded || itunesSummary || standardDesc || itunesSubtitle || "";
-      const epDesc = rawDesc.trim();
+            const contentEncoded = item.getElementsByTagNameNS("http://purl.org/rss/1.0/modules/content/", "encoded")[0];
+            const itunesSummary = item.getElementsByTagNameNS("http://www.itunes.com/dtds/podcast-1.0.dtd", "summary")[0];
+            const itunesSubtitle = item.getElementsByTagNameNS("http://www.itunes.com/dtds/podcast-1.0.dtd", "subtitle")[0];
+            const standardDesc = item.querySelector("description");
+
+            const rawDesc = getSafeText(contentEncoded) || getSafeText(itunesSummary) || getSafeText(standardDesc) || getSafeText(itunesSubtitle);
+            const epDesc = rawDesc.trim();
 
       const pubDateText = item.querySelector("pubDate")?.textContent;
       const pubDate = pubDateText ? new Date(pubDateText).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : "Recent";
