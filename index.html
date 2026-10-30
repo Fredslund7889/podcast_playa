@@ -33,17 +33,20 @@
   <!-- MAIN APP CONTAINER -->
   <main class="app-container">
     
-    <!-- LEFT PANE: MY PODCASTS -->
-    <section class="pane sidebar-pane">
-      <div class="pane-header">
-        <h2>My Podcasts</h2>
+  <!-- LEFT PANE: MY PODCASTS -->
+  <section class="pane sidebar-pane">
+    <div class="pane-header">
+      <h2>My Podcasts</h2>
+      <div class="pane-header-actions">
+        <button id="toggle-view-btn" class="btn-icon-sm" title="Toggle View Mode">📋</button>
         <span class="badge" id="podcast-count">0</span>
       </div>
+    </div>
 
-      <div class="podcast-grid" id="podcast-grid">
-        <!-- Rendered dynamically -->
-      </div>
-    </section>
+    <div class="podcast-grid" id="podcast-grid">
+      <!-- Rendered dynamically -->
+    </div>
+  </section>
 
     <!-- RIGHT PANE: NEW EPISODES -->
     <section class="pane main-pane">

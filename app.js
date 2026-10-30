@@ -34,6 +34,7 @@ let episodes = loadFromStorage(STORAGE_KEY_EPISODES, DEFAULT_EPISODES);
 let activeFilterId = null;
 let viewingFinishedOnly = false; // Toggle to view all finished episodes
 let currentPlayingEpId = null;
+let isPodcastListView = false; // false = Grid, true = Compact List
 
 // Set default playback speed index to 1.25x (index 1 in speedOptions array)
 const speedOptions = [1.0, 1.25, 1.5, 2.0];
@@ -48,6 +49,7 @@ const filterTag = document.getElementById('filter-tag');
 const filterName = document.getElementById('filter-name');
 const clearFilterBtn = document.getElementById('clear-filter-btn');
 const showFinishedBtn = document.getElementById('show-finished-btn');
+const toggleViewBtn = document.getElementById('toggle-view-btn');
 
 // Audio & Player DOM
 const audioElement = document.getElementById('audio-element');
@@ -102,7 +104,20 @@ function renderPodcasts() {
   podcastGrid.innerHTML = '';
   podcastCount.textContent = podcasts.length;
 
-  podcasts.forEach(pod => {
+  // Create a copy of podcasts array for rendering
+  let displayPodcasts = [...podcasts];
+
+  if (isPodcastListView) {
+    // Sort A-Z by title if in list view
+    displayPodcasts.sort((a, b) => a.title.localeCompare(b.title));
+    podcastGrid.classList.add('list-view');
+    if (toggleViewBtn) toggleViewBtn.textContent = '🖼️'; // Switch icon to indicate grid option
+  } else {
+    podcastGrid.classList.remove('list-view');
+    if (toggleViewBtn) toggleViewBtn.textContent = '📋'; // Switch icon to indicate list option
+  }
+
+  displayPodcasts.forEach(pod => {
     const card = document.createElement('div');
     card.className = `podcast-card ${activeFilterId === pod.id ? 'active' : ''}`;
     card.innerHTML = `
@@ -112,6 +127,7 @@ function renderPodcasts() {
       </div>
       <div class="card-title">${pod.title}</div>
       <div class="card-author">${pod.author || 'Podcast'}</div>
+      ${isPodcastListView ? `<button class="card-delete-btn list-delete-btn" data-id="${pod.id}" title="Remove Podcast">&times;</button>` : ''}
     `;
 
     card.addEventListener('click', (e) => {
@@ -478,6 +494,7 @@ function formatTime(seconds) {
   return `${mins}:${secs < 10 ? '0' : ''}${secs}`;
 }
 
+
 // EVENT LISTENERS SETUP
 function setupEventListeners() {
   if (showFinishedBtn) {
@@ -550,10 +567,105 @@ function setupEventListeners() {
 
   if (exportBtn) exportBtn.addEventListener('click', exportData);
 
+  if (toggleViewBtn) {
+    toggleViewBtn.addEventListener('click', () => {
+      isPodcastListView = !isPodcastListView;
+      renderPodcasts();
+    });
+  }
+
   if (importBtn && importFileInput) {
     importBtn.addEventListener('click', () => importFileInput.click());
     importFileInput.addEventListener('change', importData);
   }
+}
+
+// EXPORT & IMPORT DATA LOGIC
+function exportData() {
+  const backupData = {
+    version: "1.0",
+    exportedAt: new Date().toISOString(),
+    podcasts: podcasts,
+    episodes: episodes
+  };
+
+  const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(backupData, null, 2));
+  const downloadAnchor = document.createElement('a');
+  downloadAnchor.setAttribute("href", dataStr);
+  downloadAnchor.setAttribute("download", `podflow_backup_${new Date().toISOString().slice(0, 10)}.json`);
+  document.body.appendChild(downloadAnchor);
+  downloadAnchor.click();
+  downloadAnchor.remove();
+}
+
+function importData(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    try {
+      const imported = JSON.parse(e.target.result);
+      if (imported.podcasts && imported.episodes) {
+        podcasts = imported.podcasts;
+        episodes = imported.episodes;
+        saveToStorage();
+        renderPodcasts();
+        renderEpisodes();
+        alert("Backup imported successfully!");
+      } else {
+        alert("Invalid backup file format.");
+      }
+    } catch (err) {
+      console.error("Import error:", err);
+      alert("Failed to parse the backup file.");
+    }
+  };
+  reader.readAsText(file);
+}
+
+// EXPORT & IMPORT DATA LOGIC
+function exportData() {
+  const backupData = {
+    version: "1.0",
+    exportedAt: new Date().toISOString(),
+    podcasts: podcasts,
+    episodes: episodes
+  };
+
+  const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(backupData, null, 2));
+  const downloadAnchor = document.createElement('a');
+  downloadAnchor.setAttribute("href", dataStr);
+  downloadAnchor.setAttribute("download", `podflow_backup_${new Date().toISOString().slice(0, 10)}.json`);
+  document.body.appendChild(downloadAnchor);
+  downloadAnchor.click();
+  downloadAnchor.remove();
+}
+
+function importData(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    try {
+      const imported = JSON.parse(e.target.result);
+      if (imported.podcasts && imported.episodes) {
+        podcasts = imported.podcasts;
+        episodes = imported.episodes;
+        saveToStorage();
+        renderPodcasts();
+        renderEpisodes();
+        alert("Backup imported successfully!");
+      } else {
+        alert("Invalid backup file format.");
+      }
+    } catch (err) {
+      console.error("Import error:", err);
+      alert("Failed to parse the backup file.");
+    }
+  };
+  reader.readAsText(file);
 }
 
 // EXPORT & IMPORT DATA LOGIC
