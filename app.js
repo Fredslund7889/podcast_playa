@@ -158,7 +158,7 @@ function renderEpisodes() {
       <td>
         <div class="ep-info">
           <span class="ep-title">${ep.title} ${isFinished ? '<span class="finished-badge">Finished</span>' : ''}</span>
-          <span class="ep-show">${ep.podcastTitle}</span>
+          <span class="ep-show clickable-show" title="Filter by ${ep.podcastTitle}">${ep.podcastTitle}</span>
         </div>
       </td>
       <td>
@@ -179,6 +179,7 @@ function renderEpisodes() {
     tr.querySelector('.clickable-art').addEventListener('click', () => togglePlayEpisode(ep));
     tr.querySelector('.btn-play-sm').addEventListener('click', () => togglePlayEpisode(ep));
     tr.querySelector('.btn-status-toggle').addEventListener('click', () => toggleEpisodeStatus(ep.id));
+    tr.querySelector('.clickable-show').addEventListener('click', () => setFilter(ep.podcastId));
 
     episodesBody.appendChild(tr);
   });
@@ -343,7 +344,7 @@ async function addPodcastFromFeedUrl(feedUrl) {
     renderEpisodes();
     
     rssInput.value = '';
-    addModal.classList.add('hidden');
+    if (addModal) addModal.classList.add('hidden');
   } catch (err) {
     console.error("Backend fetch error:", err);
     alert("Could not connect to local backend server. Make sure it's running!");
@@ -519,15 +520,17 @@ function setupEventListeners() {
     speedBtn.textContent = `${newSpeed}x`;
   });
 
-  openModalBtn.addEventListener('click', () => addModal.classList.remove('hidden'));
-  closeModalBtn.addEventListener('click', () => addModal.classList.add('hidden'));
+  if (openModalBtn && addModal) openModalBtn.addEventListener('click', () => addModal.classList.remove('hidden'));
+  if (closeModalBtn && addModal) closeModalBtn.addEventListener('click', () => addModal.classList.add('hidden'));
 
-  addRssBtn.addEventListener('click', () => {
-    const url = rssInput.value.trim();
-    if (url) {
-      addPodcastFromFeedUrl(url);
-    }
-  });
+  if (addRssBtn) {
+    addRssBtn.addEventListener('click', () => {
+      const url = rssInput.value.trim();
+      if (url) {
+        addPodcastFromFeedUrl(url);
+      }
+    });
+  }
 
   presetButtons.forEach(btn => {
     btn.addEventListener('click', () => {

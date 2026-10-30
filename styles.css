@@ -687,5 +687,14 @@ input[type="range"] {
   color: #fff;
 }
 
+/* Clickable podcast show name in episode table */
+.clickable-show {
+  cursor: pointer;
+  transition: color 0.2s ease;
+}
 
+.clickable-show:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
 
