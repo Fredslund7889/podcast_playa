@@ -406,6 +406,18 @@ function setupAudioListeners() {
     renderEpisodes();
   });
 
+  // NEW: Automatically mark episode as finished when audio finishes playing to the end
+  audioElement.addEventListener('ended', () => {
+    if (currentPlayingEpId) {
+      const ep = episodes.find(e => e.id === currentPlayingEpId);
+      if (ep && ep.status === 'new') {
+        ep.status = 'finished';
+        saveToStorage();
+        renderEpisodes();
+      }
+    }
+  });
+
   audioElement.addEventListener('loadedmetadata', () => {
     if (!isNaN(audioElement.duration) && currentPlayingEpId) {
       const exactMins = Math.round(audioElement.duration / 60);
