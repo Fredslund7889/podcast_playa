@@ -133,19 +133,14 @@ function renderEpisodes() {
   let filtered = [];
   
   if (viewingFinishedOnly) {
-    // Show only finished episodes across all podcasts
     filtered = episodes.filter(e => e.status === 'finished');
   } else if (activeFilterId) {
-    // When filtered by a specific podcast, show both new and finished for that show
     filtered = episodes.filter(e => e.podcastId === activeFilterId);
   } else {
-    // Default: Show only new episodes
     filtered = episodes.filter(e => e.status === 'new');
   }
 
-  // Sort newest to oldest
   filtered.sort((a, b) => new Date(b.date) - new Date(a.date));
-
   episodeCount.textContent = `${filtered.length} episodes`;
 
   filtered.forEach(ep => {
@@ -156,7 +151,6 @@ function renderEpisodes() {
     const tr = document.createElement('tr');
     tr.className = `${isCurrent ? 'playing' : ''} ${isFinished ? 'finished-row' : ''}`;
 
-    // Clean up HTML tags from description snippet if present
     const cleanDesc = ep.description ? ep.description.replace(/<[^>]*>/g, '') : 'No description available.';
 
     tr.innerHTML = `
@@ -267,26 +261,32 @@ async function addPodcastFromFeedUrl(feedUrl) {
 
       const epTitle = item.querySelector("title")?.textContent || "Untitled Episode";
       
-      // ROBUST DESCRIPTION EXTRACTOR: Checks content:encoded, iTunes summary, standard description, and iTunes subtitle
-      // Safe extractor function for text or CDATA nodes
-            const getSafeText = (element) => {
-              if (!element) return "";
-              // If it has child nodes, check for CDATA_SECTION_NODE (type 4) or text content
-              for (let child of element.childNodes) {
-                if (child.nodeType === Node.CDATA_SECTION_NODE || child.nodeType === Node.TEXT_NODE) {
-                  return child.nodeValue.trim();
-                }
+      const getTagText = (tagName) => {
+        let el = item.querySelector(tagName);
+        if (!el) {
+          const allEls = item.getElementsByTagName('*');
+          for (let e of allEls) {
+            if (e.localName.toLowerCase() === tagName.toLowerCase()) {
+              el = e;
+              break;
+            }
+          }
+        }
+        if (!el) return "";
+        
+        if (el.childNodes && el.childNodes.length > 0) {
+          for (let child of el.childNodes) {
+            if (child.nodeType === Node.CDATA_SECTION_NODE || child.nodeType === Node.TEXT_NODE) {
+              if (child.nodeValue && child.nodeValue.trim()) {
+                return child.nodeValue.trim();
               }
-              return element.textContent ? element.textContent.trim() : "";
-            };
+            }
+          }
+        }
+        return el.textContent ? el.textContent.trim() : "";
+      };
 
-            const contentEncoded = item.getElementsByTagNameNS("http://purl.org/rss/1.0/modules/content/", "encoded")[0];
-            const itunesSummary = item.getElementsByTagNameNS("http://www.itunes.com/dtds/podcast-1.0.dtd", "summary")[0];
-            const itunesSubtitle = item.getElementsByTagNameNS("http://www.itunes.com/dtds/podcast-1.0.dtd", "subtitle")[0];
-            const standardDesc = item.querySelector("description");
-
-            const rawDesc = getSafeText(contentEncoded) || getSafeText(itunesSummary) || getSafeText(standardDesc) || getSafeText(itunesSubtitle);
-            const epDesc = rawDesc.trim();
+      const epDesc = getTagText("description") || getTagText("summary") || getTagText("encoded") || getTagText("subtitle") || "";
 
       const pubDateText = item.querySelector("pubDate")?.textContent;
       const pubDate = pubDateText ? new Date(pubDateText).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : "Recent";
@@ -355,7 +355,7 @@ async function addPodcastFromFeedUrl(feedUrl) {
 
 // LOGIC & CONTROLS
 function setFilter(podcastId) {
-  viewingFinishedOnly = false; // Reset finished global filter when clicking specific shows
+  viewingFinishedOnly = false;
   if (activeFilterId === podcastId) {
     activeFilterId = null;
     filterTag.classList.add('hidden');
@@ -371,7 +371,7 @@ function setFilter(podcastId) {
 
 function toggleFinishedView() {
   viewingFinishedOnly = !viewingFinishedOnly;
-  activeFilterId = null; // Clear individual show filter
+  activeFilterId = null;
   filterTag.classList.add('hidden');
 
   if (viewingFinishedOnly) {
@@ -427,7 +427,6 @@ function setupAudioListeners() {
     renderEpisodes();
   });
 
-  // NEW: Automatically mark episode as finished when audio finishes playing to the end
   audioElement.addEventListener('ended', () => {
     if (currentPlayingEpId) {
       const ep = episodes.find(e => e.id === currentPlayingEpId);
@@ -480,7 +479,6 @@ function formatTime(seconds) {
 
 // EVENT LISTENERS SETUP
 function setupEventListeners() {
-  // Finished button listener
   if (showFinishedBtn) {
     showFinishedBtn.addEventListener('click', toggleFinishedView);
   }
@@ -542,4 +540,59 @@ function setupEventListeners() {
       }
     });
   });
+
+  const exportBtn = document.getElementById('export-btn');
+  const importBtn = document.getElementById('import-btn');
+  const importFileInput = document.getElementById('import-file-input');
+
+  if (exportBtn) exportBtn.addEventListener('click', exportData);
+
+  if (importBtn && importFileInput) {
+    importBtn.addEventListener('click', () => importFileInput.click());
+    importFileInput.addEventListener('change', importData);
+  }
+}
+
+// EXPORT & IMPORT DATA LOGIC
+function exportData() {
+  const backupData = {
+    version: "1.0",
+    exportedAt: new Date().toISOString(),
+    podcasts: podcasts,
+    episodes: episodes
+  };
+
+  const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(backupData, null, 2));
+  const downloadAnchor = document.createElement('a');
+  downloadAnchor.setAttribute("href", dataStr);
+  downloadAnchor.setAttribute("download", `podflow_backup_${new Date().toISOString().slice(0, 10)}.json`);
+  document.body.appendChild(downloadAnchor);
+  downloadAnchor.click();
+  downloadAnchor.remove();
+}
+
+function importData(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    try {
+      const imported = JSON.parse(e.target.result);
+      if (imported.podcasts && imported.episodes) {
+        podcasts = imported.podcasts;
+        episodes = imported.episodes;
+        saveToStorage();
+        renderPodcasts();
+        renderEpisodes();
+        alert("Backup imported successfully!");
+      } else {
+        alert("Invalid backup file format.");
+      }
+    } catch (err) {
+      console.error("Import error:", err);
+      alert("Failed to parse the backup file.");
+    }
+  };
+  reader.readAsText(file);
 }
