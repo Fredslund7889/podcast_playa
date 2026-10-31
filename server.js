@@ -1,5 +1,6 @@
 const express = require('express');
 const cors = require('cors');
+const path = require('path');
 
 const app = express();
 const PORT = 3000;
@@ -7,7 +8,10 @@ const PORT = 3000;
 app.use(cors());
 app.use(express.json());
 
-// Backend route to fetch and parse podcast feeds server-side
+// Server statiske filer (HTML, CSS, JS) direkte fra projektets root-mappe
+app.use(express.static(path.join(__dirname)));
+
+// Backend route til at hente og parse RSS-feeds server-side
 app.get('/api/parse-feed', async (req, res) => {
   const feedUrl = req.query.url;
   if (!feedUrl) {
@@ -15,12 +19,8 @@ app.get('/api/parse-feed', async (req, res) => {
   }
 
   try {
-    // Server-to-server fetch bypasses all browser CORS limitations!
     const response = await fetch(feedUrl);
     const xmlText = await response.text();
-
-    // Send the raw XML back to the frontend to parse, 
-    // or parse it here and return clean JSON. Returning XML string is easiest:
     res.json({ success: true, xml: xmlText });
   } catch (err) {
     console.error("Server fetch error:", err);
@@ -29,5 +29,5 @@ app.get('/api/parse-feed', async (req, res) => {
 });
 
 app.listen(PORT, () => {
-  console.log(`PodFlow backend running at http://localhost:${PORT}`);
+  console.log(`PodFlow kører på http://localhost:${PORT}`);
 });

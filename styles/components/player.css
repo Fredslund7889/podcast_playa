@@ -1,3 +1,4 @@
+/* --- PLAYER BAR --- */
 .player-bar {
   height: 76px;
   background-color: #0d1322;
@@ -10,11 +11,14 @@
   flex-shrink: 0;
 }
 
+/* 1. Expanded left section to give title & show more room */
 .player-track-info {
   display: flex;
   align-items: center;
   gap: 12px;
-  width: 260px;
+  flex: 1;               /* Let it take available flexible space */
+  max-width: 400px;      /* Increased max-width so titles can be much wider */
+  min-width: 200px;
 }
 
 #player-art {
@@ -23,10 +27,12 @@
   border-radius: 6px;
   object-fit: cover;
   background-color: var(--panel-border);
+  flex-shrink: 0;
 }
 
 .track-text {
   overflow: hidden;
+  flex: 1;
 }
 
 .track-title {
@@ -45,13 +51,14 @@
   text-overflow: ellipsis;
 }
 
+/* 2. Centralized player controls and scrubber */
 .player-controls {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 6px;
-  flex: 1;
-  max-width: 540px;
+  flex: 2;               /* Give the timeline scrubber plenty of width */
+  max-width: 600px;
 }
 
 .control-buttons {
@@ -107,11 +114,13 @@ input[type="range"] {
   cursor: pointer;
 }
 
+/* 3. Moved options (speed + volume) away from the edge toward the center-right */
 .player-options {
   display: flex;
   align-items: center;
   gap: 16px;
-  width: 200px;
+  flex: 1;
+  max-width: 260px;      /* Constrained width keeps them neatly tucked inward */
   justify-content: flex-end;
 }
 
@@ -124,6 +133,7 @@ input[type="range"] {
   font-size: 0.75rem;
   font-weight: 600;
   cursor: pointer;
+  flex-shrink: 0;
 }
 
 .btn-speed:hover {
@@ -135,5 +145,6 @@ input[type="range"] {
   align-items: center;
   gap: 8px;
   color: var(--text-muted);
-  width: 100px;
+  width: 120px;          /* Fixed comfortable width for volume slider */
+  flex-shrink: 0;
 }
