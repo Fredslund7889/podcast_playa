@@ -762,3 +762,21 @@ input[type="range"] {
   width: 20px;
   height: 20px;
 }
+
+/* Episode row progress bar */
+.ep-progress-container {
+  width: 100%;
+  max-width: 140px;
+  height: 4px;
+  background-color: var(--hover-bg);
+  border-radius: 2px;
+  margin-top: 4px;
+  overflow: hidden;
+}
+
+.ep-progress-bar {
+  height: 100%;
+  background-color: var(--accent);
+  border-radius: 2px;
+  transition: width 0.3s ease;
+}

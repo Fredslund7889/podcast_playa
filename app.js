@@ -178,12 +178,29 @@ function renderEpisodes() {
 
     const cleanDesc = ep.description ? ep.description.replace(/<[^>]*>/g, '') : 'No description available.';
 
+    // BEREGN FREMSKRIDT (PROCENT)
+    let progressPercent = 0;
+    if (isFinished) {
+      progressPercent = 100;
+    } else if (ep.lastPosition && ep.lengthMinutes > 0) {
+      const totalSeconds = ep.lengthMinutes * 60;
+      progressPercent = Math.min(100, Math.round((ep.lastPosition / totalSeconds) * 100));
+    }
+
+    // Byg en lille progress bar HTML hvis der er fremskridt (> 0%)
+    const progressBarHtml = (progressPercent > 0 && !isFinished) ? `
+      <div class="ep-progress-container" title="${progressPercent}% listened">
+        <div class="ep-progress-bar" style="width: ${progressPercent}%;"></div>
+      </div>
+    ` : '';
+
     tr.innerHTML = `
       <td><img src="${ep.artwork}" class="ep-art clickable-art" alt="art" title="Click to play"></td>
       <td>
         <div class="ep-info">
           <span class="ep-title">${ep.title} ${isFinished ? '<span class="finished-badge">Finished</span>' : ''}</span>
           <span class="ep-show clickable-show" title="Filter by ${ep.podcastTitle}">${ep.podcastTitle}</span>
+          ${progressBarHtml}
         </div>
       </td>
       <td>
