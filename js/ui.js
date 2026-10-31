@@ -1,0 +1,122 @@
+import { formatDuration } from './audioPlayer.js';
+
+export function renderPodcasts(podcasts, activeFilterId, isPodcastListView, onSelectPodcast, onDeletePodcast) {
+  const podcastGrid = document.getElementById('podcast-grid');
+  const podcastCount = document.getElementById('podcast-count');
+  const toggleViewBtn = document.getElementById('toggle-view-btn');
+
+  podcastGrid.innerHTML = '';
+  podcastCount.textContent = podcasts.length;
+
+  let displayPodcasts = [...podcasts];
+
+  if (isPodcastListView) {
+    displayPodcasts.sort((a, b) => a.title.localeCompare(b.title));
+    podcastGrid.classList.add('list-view');
+    if (toggleViewBtn) toggleViewBtn.textContent = '🖼️';
+  } else {
+    podcastGrid.classList.remove('list-view');
+    if (toggleViewBtn) toggleViewBtn.textContent = '📋';
+  }
+
+  displayPodcasts.forEach(pod => {
+    const card = document.createElement('div');
+    card.className = `podcast-card ${activeFilterId === pod.id ? 'active' : ''}`;
+    card.innerHTML = `
+      <div class="card-img-wrapper">
+        <img src="${pod.artwork || 'https://images.unsplash.com/photo-1478737270239-2f02b77fc618?w=300&auto=format&fit=crop&q=80'}" alt="${pod.title}">
+        <button class="card-delete-btn" data-id="${pod.id}" title="Remove Podcast">&times;</button>
+      </div>
+      <div class="card-title">${pod.title}</div>
+      <div class="card-author">${pod.author || 'Podcast'}</div>
+      ${isPodcastListView ? `<button class="card-delete-btn list-delete-btn" data-id="${pod.id}" title="Remove Podcast">&times;</button>` : ''}
+    `;
+
+    card.addEventListener('click', (e) => {
+      if (e.target.classList.contains('card-delete-btn')) {
+        e.stopPropagation();
+        onDeletePodcast(pod.id);
+      } else {
+        onSelectPodcast(pod.id);
+      }
+    });
+
+    podcastGrid.appendChild(card);
+  });
+}
+
+export function renderEpisodes(episodes, activeFilterId, viewingFinishedOnly, currentPlayingEpId, audioElement, callbacks) {
+  const episodesBody = document.getElementById('episodes-body');
+  const episodeCount = document.getElementById('episode-count');
+
+  episodesBody.innerHTML = '';
+  
+  let filtered = [];
+  
+  if (viewingFinishedOnly) {
+    filtered = episodes.filter(e => e.status === 'finished');
+  } else if (activeFilterId) {
+    filtered = episodes.filter(e => e.podcastId === activeFilterId);
+  } else {
+    filtered = episodes.filter(e => e.status === 'new');
+  }
+
+  filtered.sort((a, b) => new Date(b.date) - new Date(a.date));
+  episodeCount.textContent = `${filtered.length} episodes`;
+
+  filtered.forEach(ep => {
+    const isCurrent = ep.id === currentPlayingEpId;
+    const isPlaying = isCurrent && !audioElement.paused;
+    const isFinished = ep.status === 'finished';
+
+    const tr = document.createElement('tr');
+    tr.className = `${isCurrent ? 'playing' : ''} ${isFinished ? 'finished-row' : ''}`;
+
+    const cleanDesc = ep.description ? ep.description.replace(/<[^>]*>/g, '') : 'No description available.';
+
+    let progressPercent = 0;
+    if (isFinished) {
+      progressPercent = 100;
+    } else if (ep.lastPosition && ep.lengthMinutes > 0) {
+      const totalSeconds = ep.lengthMinutes * 60;
+      progressPercent = Math.min(100, Math.round((ep.lastPosition / totalSeconds) * 100));
+    }
+
+    const progressBarHtml = (progressPercent > 0 && !isFinished) ? `
+      <div class="ep-progress-container" title="${progressPercent}% listened">
+        <div class="ep-progress-bar" style="width: ${progressPercent}%;"></div>
+      </div>
+    ` : '';
+
+    tr.innerHTML = `
+      <td><img src="${ep.artwork}" class="ep-art clickable-art" alt="art" title="Click to play"></td>
+      <td>
+        <div class="ep-info">
+          <span class="ep-title">${ep.title} ${isFinished ? '<span class="finished-badge">Finished</span>' : ''}</span>
+          <span class="ep-show clickable-show" title="Filter by ${ep.podcastTitle}">${ep.podcastTitle}</span>
+          ${progressBarHtml}
+        </div>
+      </td>
+      <td>
+        <div class="ep-desc-snippet" title="${cleanDesc}">${cleanDesc}</div>
+      </td>
+      <td>${ep.date}</td>
+      <td>${formatDuration(ep.lengthMinutes)}</td>
+      <td style="text-align: right; white-space: nowrap;">
+        <button class="btn-play-sm" data-id="${ep.id}" title="${isPlaying ? 'Pause' : 'Play'}">
+          ${isPlaying ? '⏸' : '▶'}
+        </button>
+        <button class="btn-status-toggle ${isFinished ? 'btn-undo' : 'btn-done'}" data-id="${ep.id}" title="${isFinished ? 'Mark as New' : 'Mark as Finished'}">
+          ${isFinished ? '↩' : '✔'}
+        </button>
+      </td>
+    `;
+
+    tr.querySelector('.clickable-art').addEventListener('click', () => callbacks.onPlay(ep));
+    tr.querySelector('.btn-play-sm').addEventListener('click', () => callbacks.onPlay(ep));
+    tr.querySelector('.btn-status-toggle').addEventListener('click', () => callbacks.onToggleStatus(ep.id));
+    tr.querySelector('.clickable-show').addEventListener('click', () => callbacks.onFilterShow(ep.podcastId));
+
+    episodesBody.appendChild(tr);
+  });
+}

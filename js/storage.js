@@ -1,0 +1,19 @@
+export const STORAGE_KEY_PODCASTS = 'podflow_podcasts_v1';
+export const STORAGE_KEY_EPISODES = 'podflow_episodes_v1';
+
+export function loadFromStorage(key, fallback) {
+  const data = localStorage.getItem(key);
+  if (!data) return fallback;
+  const parsed = JSON.parse(data);
+  return parsed.map(ep => ({
+    ...ep,
+    status: ep.status || 'new',
+    description: ep.description || '',
+    lastPosition: ep.lastPosition || 0
+  }));
+}
+
+export function saveToStorage(podcasts, episodes) {
+  localStorage.setItem(STORAGE_KEY_PODCASTS, JSON.stringify(podcasts));
+  localStorage.setItem(STORAGE_KEY_EPISODES, JSON.stringify(episodes));
+}
