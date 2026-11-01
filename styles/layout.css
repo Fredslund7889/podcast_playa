@@ -85,3 +85,49 @@
   font-size: 0.9rem;
   line-height: 1;
 }
+
+/* --- RESPONSIVE LAYOUT --- */
+@media (max-width: 1024px) {
+  .sidebar-pane {
+    width: 300px;
+  }
+}
+
+@media (max-width: 768px) {
+  body {
+    height: auto;
+    overflow: auto;
+  }
+
+  .app-container {
+    flex-direction: column;
+    overflow: visible;
+    height: auto;
+    padding: 8px;
+    gap: 12px;
+  }
+
+  .sidebar-pane {
+    width: 100%;
+    max-height: 260px; /* Fast max-højde på podcast-oversigten på mobil */
+  }
+
+  .main-pane {
+    height: 500px; /* Gør episodedelen scrollevenlig på mindre skærme */
+  }
+  
+  .header {
+    padding: 0 12px;
+    height: auto;
+    min-height: 64px;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding-top: 8px;
+    padding-bottom: 8px;
+  }
+
+  .header-actions {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+}

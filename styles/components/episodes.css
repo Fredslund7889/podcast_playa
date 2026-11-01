@@ -189,3 +189,15 @@
   border-radius: 2px;
   transition: width 0.3s ease;
 }
+
+/* --- RESPONSIVE EPISODES TABLE --- */
+@media (max-width: 768px) {
+  .col-desc, .ep-desc-snippet,
+  .col-date {
+    display: none;
+  }
+
+  .episodes-table th, .episodes-table td {
+    padding: 10px 8px;
+  }
+}

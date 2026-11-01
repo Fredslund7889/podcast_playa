@@ -148,3 +148,37 @@ input[type="range"] {
   width: 120px;          /* Fixed comfortable width for volume slider */
   flex-shrink: 0;
 }
+
+/* --- RESPONSIVE PLAYER BAR --- */
+@media (max-width: 900px) {
+  .player-bar {
+    padding: 0 12px;
+    gap: 12px;
+    height: auto;
+    padding-top: 10px;
+    padding-bottom: 10px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .player-track-info {
+    max-width: 100%;
+    width: 100%;
+  }
+
+  .player-controls {
+    flex: 1;
+    max-width: 100%;
+    width: 100%;
+  }
+
+  .player-options {
+    max-width: 100%;
+    width: 100%;
+    justify-content: space-between;
+  }
+  
+  .volume-container {
+    width: 150px;
+  }
+}
