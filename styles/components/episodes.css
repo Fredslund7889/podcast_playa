@@ -39,16 +39,20 @@
   background-color: rgba(99, 102, 241, 0.1);
 }
 
+/* --- KOLONNEBREDE-OPDATERING --- */
 .col-art { width: 48px; }
-.col-title { width: 25%; }
+.col-title { width: 28%; }
 .col-desc { 
-  width: 45%; 
+  width: 38%;            /* Skåret ned fra 45% for at skabe plads i højre side */
   color: var(--text-muted);
   overflow: hidden;
 }
-.col-date { width: 100px; color: var(--text-muted); font-size: 0.8rem; }
-.col-length { width: 80px; color: var(--text-muted); font-size: 0.8rem; }
-.col-action { width: 80px; text-align: right; }
+.col-date { width: 95px; color: var(--text-muted); font-size: 0.8rem; }
+.col-length { width: 75px; color: var(--text-muted); font-size: 0.8rem; }
+.col-action { 
+  width: 110px;          /* Øget fra 80px til 110px, så alle 3 knapper snildt kan være der */
+  text-align: right; 
+}
 
 .ep-desc-snippet {
   color: var(--text-muted);
