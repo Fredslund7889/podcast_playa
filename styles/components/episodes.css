@@ -201,3 +201,40 @@
     padding: 10px 8px;
   }
 }
+
+/* --- FAVORITE BUTTON & FILTER --- */
+.btn-favorite-toggle {
+  background-color: var(--hover-bg);
+  border: 1px solid var(--panel-border);
+  color: var(--text-muted);
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  font-size: 0.9rem;
+  margin-right: 2px;
+}
+
+.btn-favorite-toggle.active-fav {
+  color: #f59e0b; /* Gul/guld stjernefarve */
+  border-color: rgba(245, 158, 11, 0.4);
+}
+
+.episodes-table tr:hover .btn-favorite-toggle {
+  border-color: var(--text-muted);
+}
+
+.btn-favorite-toggle:hover {
+  color: #f59e0b !important;
+  border-color: #f59e0b !important;
+}
+
+#show-favorites-btn.active-filter-btn {
+  background-color: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}

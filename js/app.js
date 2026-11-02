@@ -35,6 +35,7 @@ let episodes = loadFromStorage(STORAGE_KEY_EPISODES, DEFAULT_EPISODES);
 
 let activeFilterId = null;
 let viewingFinishedOnly = false; 
+let viewingFavoritesOnly = false; // NY
 let currentPlayingEpId = null;
 let currentPlayingEpisode = null;
 let isPodcastListView = false; 
@@ -47,6 +48,7 @@ const filterTag = document.getElementById('filter-tag');
 const filterName = document.getElementById('filter-name');
 const clearFilterBtn = document.getElementById('clear-filter-btn');
 const showFinishedBtn = document.getElementById('show-finished-btn');
+const showFavoritesBtn = document.getElementById('show-favorites-btn'); // NY
 const toggleViewBtn = document.getElementById('toggle-view-btn');
 
 // Audio & Player DOM
@@ -84,9 +86,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
 function updateUI() {
   renderPodcasts(podcasts, activeFilterId, isPodcastListView, setFilter, deletePodcast);
-  renderEpisodes(episodes, activeFilterId, viewingFinishedOnly, currentPlayingEpId, audioElement, {
+  renderEpisodes(episodes, activeFilterId, viewingFinishedOnly, viewingFavoritesOnly, currentPlayingEpId, audioElement, {
     onPlay: togglePlayEpisode,
     onToggleStatus: toggleEpisodeStatus,
+    onToggleFavorite: toggleFavoriteEpisode, // NY
     onFilterShow: setFilter
   });
 }
@@ -111,8 +114,10 @@ function setFilter(podcastId) {
 
 function toggleFinishedView() {
   viewingFinishedOnly = !viewingFinishedOnly;
+  viewingFavoritesOnly = false; // NY
   activeFilterId = null;
   filterTag.classList.add('hidden');
+  if (showFavoritesBtn) showFavoritesBtn.classList.remove('active-filter-btn'); // NY
 
   if (viewingFinishedOnly) {
     filterName.textContent = 'Finished Episodes';
@@ -298,6 +303,10 @@ function setupEventListeners() {
     showFinishedBtn.addEventListener('click', toggleFinishedView);
   }
 
+  if (showFavoritesBtn) {
+    showFavoritesBtn.addEventListener('click', toggleFavoritesView);
+  }
+
   const refreshBtn = document.getElementById('refresh-btn');
   if (refreshBtn) {
     refreshBtn.addEventListener('click', () => refreshAllFeeds(false));
@@ -306,8 +315,10 @@ function setupEventListeners() {
   clearFilterBtn.addEventListener('click', () => {
     activeFilterId = null;
     viewingFinishedOnly = false;
+    viewingFavoritesOnly = false; // NY
     filterTag.classList.add('hidden');
     if (showFinishedBtn) showFinishedBtn.classList.remove('active-filter-btn');
+    if (showFavoritesBtn) showFavoritesBtn.classList.remove('active-filter-btn'); // NY
     updateUI();
   });
 
@@ -442,4 +453,32 @@ function importData(event) {
     }
   };
   reader.readAsText(file);
+}
+
+function toggleFavoriteEpisode(epId) {
+  const ep = episodes.find(e => e.id === epId);
+  if (ep) {
+    ep.isFavorite = !ep.isFavorite;
+    persistData();
+    updateUI();
+  }
+}
+
+function toggleFavoritesView() {
+  viewingFavoritesOnly = !viewingFavoritesOnly;
+  viewingFinishedOnly = false;
+  activeFilterId = null;
+  filterTag.classList.add('hidden');
+  
+  if (showFinishedBtn) showFinishedBtn.classList.remove('active-filter-btn');
+
+  if (viewingFavoritesOnly) {
+    filterName.textContent = 'Favorite Episodes';
+    filterTag.classList.remove('hidden');
+    showFavoritesBtn.classList.add('active-filter-btn');
+  } else {
+    showFavoritesBtn.classList.remove('active-filter-btn');
+  }
+
+  updateUI();
 }

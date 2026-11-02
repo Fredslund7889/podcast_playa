@@ -45,7 +45,7 @@ export function renderPodcasts(podcasts, activeFilterId, isPodcastListView, onSe
   });
 }
 
-export function renderEpisodes(episodes, activeFilterId, viewingFinishedOnly, currentPlayingEpId, audioElement, callbacks) {
+export function renderEpisodes(episodes, activeFilterId, viewingFinishedOnly, viewingFavoritesOnly, currentPlayingEpId, audioElement, callbacks) {
   const episodesBody = document.getElementById('episodes-body');
   const episodeCount = document.getElementById('episode-count');
 
@@ -53,7 +53,9 @@ export function renderEpisodes(episodes, activeFilterId, viewingFinishedOnly, cu
   
   let filtered = [];
   
-  if (viewingFinishedOnly) {
+  if (viewingFavoritesOnly) {
+    filtered = episodes.filter(e => e.isFavorite);
+  } else if (viewingFinishedOnly) {
     filtered = episodes.filter(e => e.status === 'finished');
   } else if (activeFilterId) {
     filtered = episodes.filter(e => e.podcastId === activeFilterId);
@@ -68,6 +70,7 @@ export function renderEpisodes(episodes, activeFilterId, viewingFinishedOnly, cu
     const isCurrent = ep.id === currentPlayingEpId;
     const isPlaying = isCurrent && !audioElement.paused;
     const isFinished = ep.status === 'finished';
+    const isFavorite = ep.isFavorite;
 
     const tr = document.createElement('tr');
     tr.className = `${isCurrent ? 'playing' : ''} ${isFinished ? 'finished-row' : ''}`;
@@ -103,6 +106,9 @@ export function renderEpisodes(episodes, activeFilterId, viewingFinishedOnly, cu
       <td>${ep.date}</td>
       <td>${formatDuration(ep.lengthMinutes)}</td>
       <td style="text-align: right; white-space: nowrap;">
+        <button class="btn-favorite-toggle ${isFavorite ? 'active-fav' : ''}" data-id="${ep.id}" title="${isFavorite ? 'Remove from Favorites' : 'Add to Favorites'}">
+          ${isFavorite ? '★' : '☆'}
+        </button>
         <button class="btn-play-sm" data-id="${ep.id}" title="${isPlaying ? 'Pause' : 'Play'}">
           ${isPlaying ? '⏸' : '▶'}
         </button>
@@ -115,6 +121,7 @@ export function renderEpisodes(episodes, activeFilterId, viewingFinishedOnly, cu
     tr.querySelector('.clickable-art').addEventListener('click', () => callbacks.onPlay(ep));
     tr.querySelector('.btn-play-sm').addEventListener('click', () => callbacks.onPlay(ep));
     tr.querySelector('.btn-status-toggle').addEventListener('click', () => callbacks.onToggleStatus(ep.id));
+    tr.querySelector('.btn-favorite-toggle').addEventListener('click', () => callbacks.onToggleFavorite(ep.id));
     tr.querySelector('.clickable-show').addEventListener('click', () => callbacks.onFilterShow(ep.podcastId));
 
     episodesBody.appendChild(tr);

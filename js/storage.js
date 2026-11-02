@@ -9,7 +9,8 @@ export function loadFromStorage(key, fallback) {
     ...ep,
     status: ep.status || 'new',
     description: ep.description || '',
-    lastPosition: ep.lastPosition || 0
+    lastPosition: ep.lastPosition || 0,
+    isFavorite: !!ep.isFavorite // Sikrer at den er booleansikret
   }));
 }
 
