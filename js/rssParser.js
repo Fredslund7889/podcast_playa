@@ -1,5 +1,5 @@
 export async function parseFeedUrl(feedUrl) {
-  const serverUrl = `http://localhost:3000/api/parse-feed?url=${encodeURIComponent(feedUrl)}`;
+  const serverUrl = `/api/parse-feed?url=${encodeURIComponent(feedUrl)}`;
   
   const response = await fetch(serverUrl);
   const data = await response.json();

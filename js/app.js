@@ -1,9 +1,9 @@
 import { STORAGE_KEY_PODCASTS, STORAGE_KEY_EPISODES, loadFromStorage, saveToStorage } from './storage.js';
 import { parseFeedUrl } from './rssParser.js';
-import { formatTime, updateMediaSession} from './audioPlayer.js';
+import { formatTime, updateMediaSession } from './audioPlayer.js';
 import { renderPodcasts, renderEpisodes } from './ui.js';
 
-// DEFAULT FALLBACK MOCK DATA
+// DEFAULT FALLBACK MOCK DATA (used only if backend is unreachable and local cache is empty)
 const DEFAULT_PODCASTS = [
   {
     id: "pod-1",
@@ -26,29 +26,34 @@ const DEFAULT_EPISODES = [
     lengthMinutes: 48,
     audioUrl: "https://traffic.libsyn.com/syntax/Syntax_0712.mp3",
     status: "new",
-    lastPosition: 0
+    lastPosition: 0,
+    isFavorite: false
   }
 ];
 
-let podcasts = loadFromStorage(STORAGE_KEY_PODCASTS, DEFAULT_PODCASTS);
-let episodes = loadFromStorage(STORAGE_KEY_EPISODES, DEFAULT_EPISODES);
+let podcasts = [];
+let episodes = [];
 
 let activeFilterId = null;
-let viewingFinishedOnly = false; 
-let viewingFavoritesOnly = false; // NY
+let viewingFinishedOnly = false;
+let viewingFavoritesOnly = false;
 let currentPlayingEpId = null;
 let currentPlayingEpisode = null;
-let isPodcastListView = false; 
+let isPodcastListView = false;
 
 const speedOptions = [1.0, 1.25, 1.5, 2.0];
-let currentSpeedIndex = 1; 
+let currentSpeedIndex = 1;
+
+// Track last time position was saved to PostgreSQL (in ms)
+let lastPositionSyncTime = 0;
+const POSITION_SYNC_INTERVAL_MS = 12000;
 
 // DOM ELEMENTS
 const filterTag = document.getElementById('filter-tag');
 const filterName = document.getElementById('filter-name');
 const clearFilterBtn = document.getElementById('clear-filter-btn');
 const showFinishedBtn = document.getElementById('show-finished-btn');
-const showFavoritesBtn = document.getElementById('show-favorites-btn'); // NY
+const showFavoritesBtn = document.getElementById('show-favorites-btn');
 const toggleViewBtn = document.getElementById('toggle-view-btn');
 
 // Audio & Player DOM
@@ -74,33 +79,79 @@ const addRssBtn = document.getElementById('add-rss-btn');
 const rssInput = document.getElementById('rss-input');
 const presetButtons = document.querySelectorAll('.preset-btn');
 
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
   speedBtn.textContent = `${speedOptions[currentSpeedIndex]}x`;
   audioElement.playbackRate = speedOptions[currentSpeedIndex];
 
-  updateUI();
   setupEventListeners();
   setupAudioListeners();
+
+  await loadLibraryFromBackend();
+  updateUI();
   refreshAllFeeds(true);
 });
+
+async function loadLibraryFromBackend() {
+  try {
+    const res = await fetch('/api/library');
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+
+    podcasts = Array.isArray(data.podcasts) ? data.podcasts : [];
+    episodes = Array.isArray(data.episodes)
+      ? data.episodes.map(ep => ({
+          ...ep,
+          status: ep.status || 'new',
+          description: ep.description || '',
+          lastPosition: ep.lastPosition || 0,
+          isFavorite: !!ep.isFavorite
+        }))
+      : [];
+
+    saveToStorage(podcasts, episodes);
+  } catch (err) {
+    console.warn('Could not load library from backend, falling back to local cache:', err);
+    podcasts = loadFromStorage(STORAGE_KEY_PODCASTS, DEFAULT_PODCASTS);
+    episodes = loadFromStorage(STORAGE_KEY_EPISODES, DEFAULT_EPISODES);
+  }
+}
+
+async function patchEpisode(epId, payload) {
+  try {
+    const res = await fetch(`/api/episodes/${encodeURIComponent(epId)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    if (!res.ok) {
+      console.error('Failed to update episode in backend:', await res.text());
+    }
+  } catch (err) {
+    console.error('Network error updating episode:', err);
+  }
+}
 
 function updateUI() {
   renderPodcasts(podcasts, activeFilterId, isPodcastListView, setFilter, deletePodcast);
   renderEpisodes(episodes, activeFilterId, viewingFinishedOnly, viewingFavoritesOnly, currentPlayingEpId, audioElement, {
     onPlay: togglePlayEpisode,
     onToggleStatus: toggleEpisodeStatus,
-    onToggleFavorite: toggleFavoriteEpisode, // NY
+    onToggleFavorite: toggleFavoriteEpisode,
     onFilterShow: setFilter
   });
 }
 
-function persistData() {
+function syncLocalCache() {
   saveToStorage(podcasts, episodes);
 }
 
 function setFilter(podcastId) {
   viewingFinishedOnly = false;
-  if (activeFilterId === podcastId) {
+  viewingFavoritesOnly = false;
+  if (showFinishedBtn) showFinishedBtn.classList.remove('active-filter-btn');
+  if (showFavoritesBtn) showFavoritesBtn.classList.remove('active-filter-btn');
+
+  if (!podcastId || activeFilterId === podcastId) {
     activeFilterId = null;
     filterTag.classList.add('hidden');
   } else {
@@ -114,10 +165,10 @@ function setFilter(podcastId) {
 
 function toggleFinishedView() {
   viewingFinishedOnly = !viewingFinishedOnly;
-  viewingFavoritesOnly = false; // NY
+  viewingFavoritesOnly = false;
   activeFilterId = null;
   filterTag.classList.add('hidden');
-  if (showFavoritesBtn) showFavoritesBtn.classList.remove('active-filter-btn'); // NY
+  if (showFavoritesBtn) showFavoritesBtn.classList.remove('active-filter-btn');
 
   if (viewingFinishedOnly) {
     filterName.textContent = 'Finished Episodes';
@@ -130,20 +181,32 @@ function toggleFinishedView() {
   updateUI();
 }
 
-function deletePodcast(id) {
+async function deletePodcast(id) {
   podcasts = podcasts.filter(p => p.id !== id);
   episodes = episodes.filter(e => e.podcastId !== id);
   if (activeFilterId === id) setFilter(null);
-  persistData();
+  syncLocalCache();
   updateUI();
+
+  try {
+    const res = await fetch(`/api/podcasts/${encodeURIComponent(id)}`, {
+      method: 'DELETE'
+    });
+    if (!res.ok) {
+      console.error('Failed to delete podcast in backend:', await res.text());
+    }
+  } catch (err) {
+    console.error('Network error deleting podcast:', err);
+  }
 }
 
-function toggleEpisodeStatus(epId) {
+async function toggleEpisodeStatus(epId) {
   const ep = episodes.find(e => e.id === epId);
   if (ep) {
     ep.status = ep.status === 'finished' ? 'new' : 'finished';
-    persistData();
+    syncLocalCache();
     updateUI();
+    await patchEpisode(epId, { status: ep.status });
   }
 }
 
@@ -158,6 +221,7 @@ function togglePlayEpisode(ep) {
   } else {
     currentPlayingEpId = ep.id;
     currentPlayingEpisode = ep;
+    lastPositionSyncTime = Date.now();
 
     audioElement.src = ep.audioUrl;
     audioElement.playbackRate = speedOptions[currentSpeedIndex];
@@ -185,16 +249,30 @@ async function addPodcastFromFeedUrl(feedUrl) {
 
     const { newPodcast, newEpisodes } = await parseFeedUrl(feedUrl);
 
-    podcasts.unshift(newPodcast);
-    episodes.push(...newEpisodes);
-    persistData();
+    const res = await fetch('/api/podcasts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        podcast: newPodcast,
+        episodes: newEpisodes
+      })
+    });
+
+    if (!res.ok) {
+      throw new Error('Failed to save podcast to database.');
+    }
+
+    const updatedLibrary = await res.json();
+    podcasts = updatedLibrary.podcasts;
+    episodes = updatedLibrary.episodes;
+    syncLocalCache();
 
     updateUI();
     rssInput.value = '';
     if (addModal) addModal.classList.add('hidden');
   } catch (err) {
     console.error("Backend fetch error:", err);
-    alert(err.message || "Could not connect to local backend server.");
+    alert(err.message || "Could not add podcast feed.");
   } finally {
     addRssBtn.textContent = "Add Feed";
     addRssBtn.disabled = false;
@@ -210,7 +288,7 @@ async function refreshAllFeeds(isAutomatic = false) {
     refreshBtn.disabled = true;
   }
 
-  let newEpisodesAdded = 0;
+  const candidateNewEpisodes = [];
 
   for (let pod of podcasts) {
     try {
@@ -218,8 +296,11 @@ async function refreshAllFeeds(isAutomatic = false) {
       newEpisodes.forEach(newEp => {
         const existingEp = episodes.find(e => e.audioUrl === newEp.audioUrl);
         if (!existingEp) {
-          episodes.push(newEp);
-          newEpisodesAdded++;
+          candidateNewEpisodes.push({
+            ...newEp,
+            podcastId: pod.id,
+            podcastTitle: pod.title
+          });
         }
       });
     } catch (err) {
@@ -227,7 +308,28 @@ async function refreshAllFeeds(isAutomatic = false) {
     }
   }
 
-  persistData();
+  let newEpisodesAdded = 0;
+
+  if (candidateNewEpisodes.length > 0) {
+    try {
+      const res = await fetch('/api/feeds/refresh', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ episodes: candidateNewEpisodes })
+      });
+
+      if (res.ok) {
+        const data = await res.json();
+        newEpisodesAdded = data.insertedCount || 0;
+        podcasts = data.podcasts;
+        episodes = data.episodes;
+        syncLocalCache();
+      }
+    } catch (err) {
+      console.error('Failed to sync refreshed episodes to database:', err);
+    }
+  }
+
   updateUI();
 
   if (!isAutomatic && refreshBtn) {
@@ -245,6 +347,13 @@ function setupAudioListeners() {
 
   audioElement.addEventListener('pause', () => {
     playIcon.innerHTML = '<polygon points="5,3 19,12 5,21"/>';
+    if (currentPlayingEpisode && !isNaN(audioElement.currentTime)) {
+      const pos = Math.floor(audioElement.currentTime);
+      currentPlayingEpisode.lastPosition = pos;
+      syncLocalCache();
+      patchEpisode(currentPlayingEpisode.id, { lastPosition: pos });
+      lastPositionSyncTime = Date.now();
+    }
     updateUI();
   });
 
@@ -255,8 +364,15 @@ function setupAudioListeners() {
       currentTimeEl.textContent = formatTime(audioElement.currentTime);
       totalTimeEl.textContent = formatTime(audioElement.duration);
 
-      currentPlayingEpisode.lastPosition = Math.floor(audioElement.currentTime);
-      persistData();
+      const pos = Math.floor(audioElement.currentTime);
+      currentPlayingEpisode.lastPosition = pos;
+      syncLocalCache();
+
+      const now = Date.now();
+      if (now - lastPositionSyncTime >= POSITION_SYNC_INTERVAL_MS) {
+        lastPositionSyncTime = now;
+        patchEpisode(currentPlayingEpisode.id, { lastPosition: pos });
+      }
     }
   });
 
@@ -266,8 +382,9 @@ function setupAudioListeners() {
       if (ep) {
         ep.status = 'finished';
         ep.lastPosition = 0;
-        persistData();
+        syncLocalCache();
         updateUI();
+        patchEpisode(ep.id, { status: 'finished', lastPosition: 0 });
       }
     }
   });
@@ -278,8 +395,9 @@ function setupAudioListeners() {
       const ep = episodes.find(e => e.id === currentPlayingEpId);
       if (ep && ep.lengthMinutes !== exactMins) {
         ep.lengthMinutes = exactMins;
-        persistData();
+        syncLocalCache();
         updateUI();
+        patchEpisode(ep.id, { lengthMinutes: exactMins });
       }
     }
   });
@@ -289,8 +407,11 @@ function setupAudioListeners() {
       const targetTime = (e.target.value / 100) * audioElement.duration;
       audioElement.currentTime = targetTime;
       if (currentPlayingEpisode) {
-        currentPlayingEpisode.lastPosition = Math.floor(targetTime);
-        persistData();
+        const pos = Math.floor(targetTime);
+        currentPlayingEpisode.lastPosition = pos;
+        syncLocalCache();
+        lastPositionSyncTime = Date.now();
+        patchEpisode(currentPlayingEpisode.id, { lastPosition: pos });
       }
     }
   });
@@ -317,10 +438,10 @@ function setupEventListeners() {
   clearFilterBtn.addEventListener('click', () => {
     activeFilterId = null;
     viewingFinishedOnly = false;
-    viewingFavoritesOnly = false; // NY
+    viewingFavoritesOnly = false;
     filterTag.classList.add('hidden');
     if (showFinishedBtn) showFinishedBtn.classList.remove('active-filter-btn');
-    if (showFavoritesBtn) showFavoritesBtn.classList.remove('active-filter-btn'); // NY
+    if (showFavoritesBtn) showFavoritesBtn.classList.remove('active-filter-btn');
     updateUI();
   });
 
@@ -437,32 +558,39 @@ function importData(event) {
   if (!file) return;
 
   const reader = new FileReader();
-  reader.onload = function(e) {
+  reader.onload = async function(e) {
     try {
       const imported = JSON.parse(e.target.result);
       if (imported.podcasts && imported.episodes) {
-        podcasts = imported.podcasts;
-        episodes = imported.episodes;
-        persistData();
+        for (const pod of imported.podcasts) {
+          const podEpisodes = imported.episodes.filter(ep => ep.podcastId === pod.id);
+          await fetch('/api/podcasts', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ podcast: pod, episodes: podEpisodes })
+          });
+        }
+        await loadLibraryFromBackend();
         updateUI();
-        alert("Backup imported successfully!");
+        alert("Backup imported into PostgreSQL successfully!");
       } else {
         alert("Invalid backup file format.");
       }
     } catch (err) {
       console.error("Import error:", err);
-      alert("Failed to parse the backup file.");
+      alert("Failed to parse or import the backup file.");
     }
   };
   reader.readAsText(file);
 }
 
-function toggleFavoriteEpisode(epId) {
+async function toggleFavoriteEpisode(epId) {
   const ep = episodes.find(e => e.id === epId);
   if (ep) {
     ep.isFavorite = !ep.isFavorite;
-    persistData();
+    syncLocalCache();
     updateUI();
+    await patchEpisode(epId, { isFavorite: ep.isFavorite });
   }
 }
 
@@ -471,7 +599,7 @@ function toggleFavoritesView() {
   viewingFinishedOnly = false;
   activeFilterId = null;
   filterTag.classList.add('hidden');
-  
+
   if (showFinishedBtn) showFinishedBtn.classList.remove('active-filter-btn');
 
   if (viewingFavoritesOnly) {
