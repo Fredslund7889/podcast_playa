@@ -1,6 +1,6 @@
 import { STORAGE_KEY_PODCASTS, STORAGE_KEY_EPISODES, loadFromStorage, saveToStorage } from './storage.js';
 import { parseFeedUrl } from './rssParser.js';
-import { formatTime } from './audioPlayer.js';
+import { formatTime, updateMediaSession} from './audioPlayer.js';
 import { renderPodcasts, renderEpisodes } from './ui.js';
 
 // DEFAULT FALLBACK MOCK DATA
@@ -151,6 +151,7 @@ function togglePlayEpisode(ep) {
   if (currentPlayingEpId === ep.id) {
     if (audioElement.paused) {
       audioElement.play();
+      updateMediaSession(ep, audioElement);
     } else {
       audioElement.pause();
     }
@@ -168,6 +169,7 @@ function togglePlayEpisode(ep) {
     }
 
     audioElement.play().catch(e => console.error("Playback error:", e));
+    updateMediaSession(ep, audioElement);
 
     playerTitle.textContent = ep.title;
     playerShow.textContent = ep.podcastTitle;
