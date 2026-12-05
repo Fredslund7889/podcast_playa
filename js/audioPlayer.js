@@ -5,11 +5,11 @@ export function formatTime(seconds) {
 }
 
 export function formatDuration(mins) {
-  if (!mins || isNaN(mins) || mins <= 0) return '--';
-  if (mins < 60) return `${mins} mins`;
-  const hours = Math.floor(mins / 60);
-  const remainingMins = mins % 60;
-  return remainingMins > 0 ? `${hours}h ${remainingMins}m` : `${hours}h`;
+  if (mins === null || mins === undefined || isNaN(mins) || mins < 0) return '--:--';
+  const totalMins = Math.round(Number(mins));
+  const hours = Math.floor(totalMins / 60);
+  const remainingMins = totalMins % 60;
+  return `${hours}:${remainingMins < 10 ? '0' : ''}${remainingMins}`;
 }
 
 export function updateMediaSession(episode, audioElement) {

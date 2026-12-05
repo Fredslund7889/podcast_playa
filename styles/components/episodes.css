@@ -39,19 +39,28 @@
   background-color: rgba(99, 102, 241, 0.1);
 }
 
-/* --- KOLONNEBREDE-OPDATERING --- */
-.col-art { width: 48px; }
+/* --- COLUMN WIDTHS (DESKTOP) --- */
+.col-art { width: 56px; }
 .col-title { width: 28%; }
-.col-desc { 
-  width: 38%;            /* Skåret ned fra 45% for at skabe plads i højre side */
+.col-desc {
+  width: 36%;
   color: var(--text-muted);
   overflow: hidden;
 }
-.col-date { width: 95px; color: var(--text-muted); font-size: 0.8rem; }
-.col-length { width: 75px; color: var(--text-muted); font-size: 0.8rem; }
-.col-action { 
-  width: 110px;          /* Øget fra 80px til 110px, så alle 3 knapper snildt kan være der */
-  text-align: right; 
+.col-date {
+  width: 105px;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+.col-length {
+  width: 80px;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+.col-action {
+  width: 116px;
+  text-align: right;
 }
 
 .ep-desc-snippet {
@@ -84,6 +93,7 @@
   font-weight: 500;
   color: var(--text-main);
   line-height: 1.3;
+  word-break: break-word;
 }
 
 .ep-show {
@@ -122,6 +132,30 @@
   vertical-align: middle;
 }
 
+/* Action buttons + playtime underneath */
+.ep-action-group {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+
+.ep-action-buttons {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.mobile-ep-length {
+  display: none;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
 .btn-play-sm {
   background-color: var(--hover-bg);
   border: 1px solid var(--panel-border);
@@ -156,7 +190,6 @@
   cursor: pointer;
   transition: all 0.2s ease;
   font-size: 0.75rem;
-  margin-left: 6px;
 }
 
 .episodes-table tr:hover .btn-status-toggle {
@@ -171,6 +204,41 @@
 }
 
 .btn-status-toggle.btn-undo:hover {
+  background-color: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.btn-favorite-toggle {
+  background-color: var(--hover-bg);
+  border: 1px solid var(--panel-border);
+  color: var(--text-muted);
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  font-size: 0.9rem;
+}
+
+.btn-favorite-toggle.active-fav {
+  color: #f59e0b;
+  border-color: rgba(245, 158, 11, 0.4);
+}
+
+.episodes-table tr:hover .btn-favorite-toggle {
+  border-color: var(--text-muted);
+}
+
+.btn-favorite-toggle:hover {
+  color: #f59e0b !important;
+  border-color: #f59e0b !important;
+}
+
+#show-favorites-btn.active-filter-btn {
   background-color: var(--accent);
   border-color: var(--accent);
   color: #fff;
@@ -194,70 +262,60 @@
   transition: width 0.3s ease;
 }
 
-/* --- RESPONSIVE EPISODES TABLE --- */
+/* --- MOBILE LAYOUT --- */
 @media (max-width: 768px) {
+  .episodes-table {
+    table-layout: fixed;
+  }
+
   .col-desc,
   .ep-desc-snippet,
-  .col-date {
+  .col-date,
+  .col-length {
     display: none;
   }
 
   .col-art {
     width: 44px;
+    padding-right: 4px;
+  }
+
+  .ep-art {
+    width: 36px;
+    height: 36px;
   }
 
   .col-title {
     width: auto;
   }
 
-  .col-length {
-    width: 68px;
-    white-space: nowrap;
+  .col-action {
+    width: 30%;
+    text-align: right;
   }
 
-  .col-action {
-    width: 106px;
+  .ep-action-group {
+    align-items: center;
+  }
+
+  .ep-action-buttons {
+    gap: 3px;
+  }
+
+  .ep-action-buttons .btn-favorite-toggle,
+  .ep-action-buttons .btn-play-sm,
+  .ep-action-buttons .btn-status-toggle {
+    width: 28px;
+    height: 28px;
+    font-size: 0.75rem;
+  }
+
+  .mobile-ep-length {
+    display: block;
   }
 
   .episodes-table th,
   .episodes-table td {
     padding: 10px 6px;
   }
-}
-
-/* --- FAVORITE BUTTON & FILTER --- */
-.btn-favorite-toggle {
-  background-color: var(--hover-bg);
-  border: 1px solid var(--panel-border);
-  color: var(--text-muted);
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  transition: all 0.2s ease;
-  font-size: 0.9rem;
-  margin-right: 2px;
-}
-
-.btn-favorite-toggle.active-fav {
-  color: #f59e0b; /* Gul/guld stjernefarve */
-  border-color: rgba(245, 158, 11, 0.4);
-}
-
-.episodes-table tr:hover .btn-favorite-toggle {
-  border-color: var(--text-muted);
-}
-
-.btn-favorite-toggle:hover {
-  color: #f59e0b !important;
-  border-color: #f59e0b !important;
-}
-
-#show-favorites-btn.active-filter-btn {
-  background-color: var(--accent);
-  border-color: var(--accent);
-  color: #fff;
 }

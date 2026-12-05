@@ -104,18 +104,23 @@ export function renderEpisodes(episodes, activeFilterId, viewingFinishedOnly, vi
         <div class="ep-desc-snippet" title="${cleanDesc}">${cleanDesc}</div>
       </td>
       <td class="col-date">${ep.date}</td>
-      <td>${formatDuration(ep.lengthMinutes)}</td>
-      <td style="text-align: right; white-space: nowrap;">
-        <button class="btn-favorite-toggle ${isFavorite ? 'active-fav' : ''}" data-id="${ep.id}" title="${isFavorite ? 'Remove from Favorites' : 'Add to Favorites'}">
-          ${isFavorite ? '★' : '☆'}
-        </button>
-        <button class="btn-play-sm" data-id="${ep.id}" title="${isPlaying ? 'Pause' : 'Play'}">
-          ${isPlaying ? '⏸' : '▶'}
-        </button>
-        <button class="btn-status-toggle ${isFinished ? 'btn-undo' : 'btn-done'}" data-id="${ep.id}" title="${isFinished ? 'Mark as New' : 'Mark as Finished'}">
-          ${isFinished ? '↩' : '✔'}
-        </button>
-      </td>
+            <td class="col-length">${formatDuration(ep.lengthMinutes)}</td>
+            <td class="col-action">
+              <div class="ep-action-group">
+                <div class="ep-action-buttons">
+                  <button class="btn-favorite-toggle ${isFavorite ? 'active-fav' : ''}" data-id="${ep.id}" title="${isFavorite ? 'Remove from Favorites' : 'Add to Favorites'}">
+                    ${isFavorite ? '★' : '☆'}
+                  </button>
+                  <button class="btn-play-sm" data-id="${ep.id}" title="${isPlaying ? 'Pause' : 'Play'}">
+                    ${isPlaying ? '⏸' : '▶'}
+                  </button>
+                  <button class="btn-status-toggle ${isFinished ? 'btn-undo' : 'btn-done'}" data-id="${ep.id}" title="${isFinished ? 'Mark as New' : 'Mark as Finished'}">
+                    ${isFinished ? '↩' : '✔'}
+                  </button>
+                </div>
+                <span class="mobile-ep-length">${formatDuration(ep.lengthMinutes)}</span>
+              </div>
+            </td>
     `;
 
     tr.querySelector('.clickable-art').addEventListener('click', () => callbacks.onPlay(ep));
