@@ -32,14 +32,19 @@ export function updateMediaSession(episode, audioElement) {
     audioElement.pause();
   });
 
-  navigator.mediaSession.setActionHandler('seekbackward', (details) => {
+ navigator.mediaSession.setActionHandler('seekbackward', (details) => {
     const skipOffset = details.seekOffset || 10;
-    audioElement.currentTime = Math.max(audioElement.currentTime - skipOffset, 0);
+    const current = audioElement.currentTime || 0;
+    audioElement.currentTime = Math.max(0, current - skipOffset);
   });
 
   navigator.mediaSession.setActionHandler('seekforward', (details) => {
     const skipOffset = details.seekOffset || 30;
-    audioElement.currentTime = Math.min(audioElement.currentTime + skipOffset, audioElement.duration || 0);
+    const current = audioElement.currentTime || 0;
+    const duration = Number.isFinite(audioElement.duration) && audioElement.duration > 0
+      ? audioElement.duration
+      : Infinity;
+    audioElement.currentTime = Math.min(duration, current + skipOffset);
   });
 
   navigator.mediaSession.setActionHandler('seekto', (details) => {
@@ -47,4 +52,12 @@ export function updateMediaSession(episode, audioElement) {
       audioElement.currentTime = details.seekTime;
     }
   });
+
+  if ('setPositionState' in navigator.mediaSession && Number.isFinite(audioElement.duration) && audioElement.duration > 0) {
+  navigator.mediaSession.setPositionState({
+    duration: audioElement.duration,
+    playbackRate: audioElement.playbackRate || 1,
+    position: Math.min(audioElement.currentTime || 0, audioElement.duration)
+  });
+}
 }
