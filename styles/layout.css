@@ -86,6 +86,8 @@
   line-height: 1;
 }
 
+.mobile-only-btn { display: none; }
+
 /* --- RESPONSIVE LAYOUT --- */
 @media (max-width: 1024px) {
   .sidebar-pane {
@@ -108,16 +110,6 @@
     gap: 12px;
   }
 
-  .sidebar-pane {
-    width: 100%;
-    max-height: 240px;
-  }
-
-  .main-pane {
-    height: auto;
-    max-height: 60vh;
-  }
-
   .header {
     padding: 8px 12px;
     height: auto;
@@ -129,5 +121,24 @@
   .header-actions {
     flex-wrap: wrap;
     gap: 6px;
+  }
+
+  .mobile-only-btn {
+    display: inline-flex;
+  }
+
+  .sidebar-pane {
+    display: none;
+    width: 100%;
+    max-height: 240px;
+  }
+
+  .sidebar-pane.mobile-visible {
+    display: flex;
+  }
+
+  .main-pane {
+    height: auto;
+    max-height: calc(100dvh - 220px);
   }
 }

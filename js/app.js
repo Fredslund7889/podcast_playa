@@ -510,31 +510,6 @@ skipFwdBtn.addEventListener('click', () => {
   }
 });
 
-function syncPlaybackButtons() {
-  const isAudioPlaying = Boolean(currentPlayingEpId && !audioElement.paused);
-
-  // Update main player icon
-  playIcon.innerHTML = isAudioPlaying
-    ? '<rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/>'
-    : '<polygon points="5,3 19,12 5,21"/>';
-
-  // Update episode row play/pause icons & active row highlight without rebuilding rows
-  const episodesBody = document.getElementById('episodes-body');
-  if (!episodesBody) return;
-
-  episodesBody.querySelectorAll('tr').forEach((row) => {
-    const playBtnInRow = row.querySelector('.btn-play-sm');
-    if (!playBtnInRow) return;
-
-    const epId = playBtnInRow.getAttribute('data-id');
-    const isThisRowPlaying = epId === currentPlayingEpId && isAudioPlaying;
-
-    row.classList.toggle('playing', epId === currentPlayingEpId);
-    playBtnInRow.textContent = isThisRowPlaying ? '⏸' : '▶';
-    playBtnInRow.setAttribute('title', isThisRowPlaying ? 'Pause' : 'Play');
-  });
-}
-
   speedBtn.addEventListener('click', () => {
     currentSpeedIndex = (currentSpeedIndex + 1) % speedOptions.length;
     const newSpeed = speedOptions[currentSpeedIndex];
@@ -608,6 +583,8 @@ function syncPlaybackButtons() {
   // Burger menu toggle on mobile
   const burgerMenuBtn = document.getElementById('burger-menu-btn');
   const headerMenu = document.getElementById('header-menu');
+  const togglePodcastsBtn = document.getElementById('toggle-podcasts-btn');
+  const sidebarPane = document.querySelector('.sidebar-pane');
 
   if (burgerMenuBtn && headerMenu) {
     const closeMenu = () => {
@@ -627,12 +604,18 @@ function syncPlaybackButtons() {
       btn.addEventListener('click', closeMenu);
     });
 
+    if (togglePodcastsBtn && sidebarPane) {
+      togglePodcastsBtn.addEventListener('click', () => {
+        const isVisible = sidebarPane.classList.toggle('mobile-visible');
+        togglePodcastsBtn.textContent = isVisible ? 'Hide Podcasts' : 'Show Podcasts';
+      });
+    }
+
     document.addEventListener('click', (e) => {
       if (!headerMenu.contains(e.target) && e.target !== burgerMenuBtn) {
         closeMenu();
       }
     });
-  }
 
   // Pull down at top of screen to refresh feeds
   const pullIndicator = document.getElementById('pull-refresh-indicator');
