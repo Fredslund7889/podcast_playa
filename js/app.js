@@ -616,7 +616,7 @@ skipFwdBtn.addEventListener('click', () => {
         closeMenu();
       }
     });
-
+  }
   // Pull down at top of screen to refresh feeds
   const pullIndicator = document.getElementById('pull-refresh-indicator');
   let touchStartY = 0;
