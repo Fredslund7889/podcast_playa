@@ -21,26 +21,33 @@
 </head>
 <body>
 
-  <!-- TOP HEADER -->
+<!-- TOP HEADER -->
   <header class="header">
-    <div class="logo">
-      <div class="logo-icon">🎙️</div>
-      <h1>PodFlow</h1>
+    <div class="header-top">
+      <div class="logo">
+        <div class="logo-icon">🎙️</div>
+        <h1>PodFlow</h1>
+      </div>
+      <button id="burger-menu-btn" class="burger-btn" type="button" aria-label="Toggle menu" aria-expanded="false">
+        ☰
+      </button>
     </div>
-    <button id="open-modal-btn" class="btn-primary">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
-      Add Feed
-    </button>
-  <div class="header-actions">
-    <button id="show-favorites-btn" class="btn-secondary">Favorites</button>
-    <button id="show-finished-btn" class="btn-secondary">Finished Episodes</button>
-    <button id="refresh-btn" class="btn-secondary" title="Check for new episodes">Refresh Feeds</button>
-    <button id="export-btn" class="btn-secondary" title="Export subscriptions & history to JSON">Export Backup</button>
-    <button id="import-btn" class="btn-secondary" title="Import subscriptions & history from JSON">Import Backup</button>
-    <!-- Hidden file input for uploading the JSON backup -->
-    <input type="file" id="import-file-input" accept=".json" class="hidden">
-  </div>
+
+    <div id="header-menu" class="header-actions">
+      <button id="open-modal-btn" class="btn-primary">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+        Add Feed
+      </button>
+      <button id="show-favorites-btn" class="btn-secondary">Favorites</button>
+      <button id="show-finished-btn" class="btn-secondary">Finished Episodes</button>
+      <button id="refresh-btn" class="btn-secondary" title="Check for new episodes">Refresh Feeds</button>
+      <button id="export-btn" class="btn-secondary" title="Export subscriptions & history to JSON">Export Backup</button>
+      <button id="import-btn" class="btn-secondary" title="Import subscriptions & history from JSON">Import Backup</button>
+      <input type="file" id="import-file-input" accept=".json" class="hidden">
+    </div>
   </header>
+
+  <div id="pull-refresh-indicator" class="pull-refresh-indicator hidden">Pull down to refresh feeds...</div>
 
   <!-- MAIN APP CONTAINER -->
   <main class="app-container">

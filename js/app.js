@@ -534,6 +534,88 @@ function setupEventListeners() {
       }
     }
   });
+
+  // Burger menu toggle on mobile
+  const burgerMenuBtn = document.getElementById('burger-menu-btn');
+  const headerMenu = document.getElementById('header-menu');
+
+  if (burgerMenuBtn && headerMenu) {
+    const closeMenu = () => {
+      headerMenu.classList.remove('open');
+      burgerMenuBtn.setAttribute('aria-expanded', 'false');
+      burgerMenuBtn.textContent = '☰';
+    };
+
+    burgerMenuBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const isOpen = headerMenu.classList.toggle('open');
+      burgerMenuBtn.setAttribute('aria-expanded', String(isOpen));
+      burgerMenuBtn.textContent = isOpen ? '✕' : '☰';
+    });
+
+    headerMenu.querySelectorAll('button').forEach((btn) => {
+      btn.addEventListener('click', closeMenu);
+    });
+
+    document.addEventListener('click', (e) => {
+      if (!headerMenu.contains(e.target) && e.target !== burgerMenuBtn) {
+        closeMenu();
+      }
+    });
+  }
+
+  // Pull down at top of screen to refresh feeds
+  const pullIndicator = document.getElementById('pull-refresh-indicator');
+  let touchStartY = 0;
+  let isPulling = false;
+  let isRefreshingGesture = false;
+  const PULL_THRESHOLD = 85;
+
+  const getScrollTop = () =>
+    window.scrollY || document.documentElement.scrollTop || document.body.scrollTop || 0;
+
+  window.addEventListener('touchstart', (e) => {
+    if (getScrollTop() <= 0 && !isRefreshingGesture && e.touches.length === 1) {
+      touchStartY = e.touches[0].clientY;
+      isPulling = true;
+    }
+  }, { passive: true });
+
+  window.addEventListener('touchmove', (e) => {
+    if (!isPulling || isRefreshingGesture) return;
+    if (getScrollTop() > 0) {
+      isPulling = false;
+      if (pullIndicator) pullIndicator.classList.add('hidden');
+      return;
+    }
+
+    const deltaY = e.touches[0].clientY - touchStartY;
+    if (deltaY > 15 && pullIndicator) {
+      pullIndicator.classList.remove('hidden');
+      pullIndicator.textContent =
+        deltaY >= PULL_THRESHOLD ? 'Release to refresh feeds...' : 'Pull down to refresh feeds...';
+    }
+  }, { passive: true });
+
+  window.addEventListener('touchend', async (e) => {
+    if (!isPulling) return;
+    isPulling = false;
+
+    const deltaY = e.changedTouches[0].clientY - touchStartY;
+    if (getScrollTop() <= 0 && deltaY >= PULL_THRESHOLD && !isRefreshingGesture) {
+      isRefreshingGesture = true;
+      if (pullIndicator) {
+        pullIndicator.classList.remove('hidden');
+        pullIndicator.textContent = 'Refreshing feeds...';
+      }
+      await refreshAllFeeds(true);
+      isRefreshingGesture = false;
+    }
+
+    if (pullIndicator) {
+      pullIndicator.classList.add('hidden');
+    }
+  });
 }
 
 function exportData() {

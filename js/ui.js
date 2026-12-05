@@ -103,7 +103,7 @@ export function renderEpisodes(episodes, activeFilterId, viewingFinishedOnly, vi
       <td>
         <div class="ep-desc-snippet" title="${cleanDesc}">${cleanDesc}</div>
       </td>
-      <td>${ep.date}</td>
+      <td class="col-date">${ep.date}</td>
       <td>${formatDuration(ep.lengthMinutes)}</td>
       <td style="text-align: right; white-space: nowrap;">
         <button class="btn-favorite-toggle ${isFavorite ? 'active-fav' : ''}" data-id="${ep.id}" title="${isFavorite ? 'Remove from Favorites' : 'Add to Favorites'}">

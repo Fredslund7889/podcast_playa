@@ -196,13 +196,32 @@
 
 /* --- RESPONSIVE EPISODES TABLE --- */
 @media (max-width: 768px) {
-  .col-desc, .ep-desc-snippet,
+  .col-desc,
+  .ep-desc-snippet,
   .col-date {
     display: none;
   }
 
-  .episodes-table th, .episodes-table td {
-    padding: 10px 8px;
+  .col-art {
+    width: 44px;
+  }
+
+  .col-title {
+    width: auto;
+  }
+
+  .col-length {
+    width: 68px;
+    white-space: nowrap;
+  }
+
+  .col-action {
+    width: 106px;
+  }
+
+  .episodes-table th,
+  .episodes-table td {
+    padding: 10px 6px;
   }
 }
 
