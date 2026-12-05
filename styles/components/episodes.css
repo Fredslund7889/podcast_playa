@@ -265,7 +265,7 @@
 /* --- MOBILE LAYOUT --- */
 @media (max-width: 768px) {
   .episodes-table {
-    table-layout: fixed;
+    table-layout: auto;
   }
 
   .col-desc,
@@ -276,8 +276,8 @@
   }
 
   .col-art {
-    width: 44px;
-    padding-right: 4px;
+    width: 42px;
+    padding-right: 6px;
   }
 
   .ep-art {
@@ -286,11 +286,12 @@
   }
 
   .col-title {
-    width: auto;
+    width: 100%;
   }
 
   .col-action {
-    width: 30%;
+    width: 1%;
+    white-space: nowrap;
     text-align: right;
   }
 
@@ -299,7 +300,7 @@
   }
 
   .ep-action-buttons {
-    gap: 3px;
+    gap: 4px;
   }
 
   .ep-action-buttons .btn-favorite-toggle,
