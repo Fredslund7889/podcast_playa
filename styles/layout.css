@@ -97,6 +97,7 @@
   body {
     height: auto;
     overflow: auto;
+    padding-bottom: 150px;
   }
 
   .app-container {
@@ -109,21 +110,20 @@
 
   .sidebar-pane {
     width: 100%;
-    max-height: 260px; /* Fast max-højde på podcast-oversigten på mobil */
+    max-height: 240px;
   }
 
   .main-pane {
-    height: 500px; /* Gør episodedelen scrollevenlig på mindre skærme */
+    height: auto;
+    max-height: 60vh;
   }
-  
+
   .header {
-    padding: 0 12px;
+    padding: 8px 12px;
     height: auto;
     min-height: 64px;
     flex-wrap: wrap;
     gap: 8px;
-    padding-top: 8px;
-    padding-bottom: 8px;
   }
 
   .header-actions {

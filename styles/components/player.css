@@ -150,35 +150,50 @@ input[type="range"] {
 }
 
 /* --- RESPONSIVE PLAYER BAR --- */
-@media (max-width: 900px) {
+@media (max-width: 768px) {
   .player-bar {
-    padding: 0 12px;
-    gap: 12px;
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    z-index: 60;
+    padding: 8px 12px;
+    gap: 6px;
     height: auto;
-    padding-top: 10px;
-    padding-bottom: 10px;
-    flex-wrap: wrap;
-    justify-content: center;
+    flex-direction: column;
+    align-items: stretch;
+    background-color: #0d1322;
+    border-top: 1px solid var(--panel-border);
   }
 
   .player-track-info {
+    min-width: 0;
     max-width: 100%;
     width: 100%;
+    gap: 8px;
+  }
+
+  #player-art {
+    width: 36px;
+    height: 36px;
   }
 
   .player-controls {
-    flex: 1;
     max-width: 100%;
     width: 100%;
+    gap: 4px;
+  }
+
+  .control-buttons {
+    gap: 20px;
+  }
+
+  .btn-play-main {
+    width: 34px;
+    height: 34px;
   }
 
   .player-options {
-    max-width: 100%;
-    width: 100%;
-    justify-content: space-between;
-  }
-  
-  .volume-container {
-    width: 150px;
+    display: none;
   }
 }
