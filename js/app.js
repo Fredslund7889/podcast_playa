@@ -203,10 +203,19 @@ async function deletePodcast(id) {
 async function toggleEpisodeStatus(epId) {
   const ep = episodes.find(e => e.id === epId);
   if (ep) {
-    ep.status = ep.status === 'finished' ? 'new' : 'finished';
+    const nextStatus = ep.status === 'finished' ? 'new' : 'finished';
+    ep.status = nextStatus;
+
+    if (nextStatus === 'finished') {
+      ep.isFavorite = false;
+    }
+
     syncLocalCache();
     updateUI();
-    await patchEpisode(epId, { status: ep.status });
+    await patchEpisode(epId, {
+      status: ep.status,
+      isFavorite: ep.isFavorite
+    });
   }
 }
 
