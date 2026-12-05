@@ -409,9 +409,14 @@ audioElement.addEventListener('play', () => {
       if (ep) {
         ep.status = 'finished';
         ep.lastPosition = 0;
+        ep.isFavorite = false;
         syncLocalCache();
         updateUI();
-        patchEpisode(ep.id, { status: 'finished', lastPosition: 0 });
+        patchEpisode(ep.id, {
+          status: 'finished',
+          lastPosition: 0,
+          isFavorite: false
+        });
       }
     }
   });
