@@ -321,7 +321,7 @@ async function refreshAllFeeds(isAutomatic = false) {
         body: JSON.stringify({ episodes: candidateNewEpisodes })
       });
 
-  if (res.ok) {
+if (res.ok) {
         const data = await res.json();
         newEpisodesAdded = data.insertedCount || 0;
         podcasts = data.podcasts;
@@ -384,7 +384,7 @@ audioElement.addEventListener('play', () => {
     syncPlaybackButtons();
   });
 
-audioElement.addEventListener('timeupdate', () => {
+  audioElement.addEventListener('timeupdate', () => {
     if (!isNaN(audioElement.duration) && currentPlayingEpisode) {
       const progressPercent = (audioElement.currentTime / audioElement.duration) * 100;
       progressBar.value = progressPercent;
@@ -399,23 +399,6 @@ audioElement.addEventListener('timeupdate', () => {
       if (now - lastPositionSyncTime >= POSITION_SYNC_INTERVAL_MS) {
         lastPositionSyncTime = now;
         patchEpisode(currentPlayingEpisode.id, { lastPosition: pos });
-      }
-    }
-
-    if (
-      'mediaSession' in navigator &&
-      'setPositionState' in navigator.mediaSession &&
-      Number.isFinite(audioElement.duration) &&
-      audioElement.duration > 0
-    ) {
-      try {
-        navigator.mediaSession.setPositionState({
-          duration: audioElement.duration,
-          playbackRate: audioElement.playbackRate || 1,
-          position: Math.min(Math.max(0, audioElement.currentTime || 0), audioElement.duration)
-        });
-      } catch (err) {
-        // Ignore transient position state errors while stream metadata is still settling
       }
     }
   });
