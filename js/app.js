@@ -1,37 +1,19 @@
-import { STORAGE_KEY_PODCASTS, STORAGE_KEY_EPISODES, loadFromStorage, saveToStorage } from './storage.js';
+// js/app.js
+// Coordinates authentication state, backend PostgreSQL sync, per-user local cache,
+// RSS feed updates, episode filtering, and audio playback controls.
+
+import {
+  STORAGE_KEY_PODCASTS,
+  STORAGE_KEY_EPISODES,
+  loadFromStorage,
+  saveToStorage,
+  setStorageUser,
+  clearUserStorage
+} from './storage.js';
 import { parseFeedUrl } from './rssParser.js';
 import { formatTime, updateMediaSession } from './audioPlayer.js';
 import { renderPodcasts, renderEpisodes } from './ui.js';
 import { initAuth, signOutUser } from './auth.js';
-import { setStorageUser, clearUserStorage } from './storage.js';
-
-// DEFAULT FALLBACK MOCK DATA (used only if backend is unreachable and local cache is empty)
-const DEFAULT_PODCASTS = [
-  {
-    id: "pod-1",
-    title: "Syntax - Tasty Web Development",
-    author: "Wes Bos & Scott Tolinski",
-    artwork: "https://images.unsplash.com/photo-1581091226825-a6a2a5aee158?w=300&auto=format&fit=crop&q=80",
-    feedUrl: "https://syntax.fm/feed.xml"
-  }
-];
-
-const DEFAULT_EPISODES = [
-  {
-    id: "ep-1",
-    podcastId: "pod-1",
-    podcastTitle: "Syntax - Tasty Web Development",
-    title: "712: Masterclass on Modern CSS Layouts & Container Queries",
-    description: "In this episode, Wes and Scott dive deep into modern CSS layout techniques, container queries, subgrid, and styling tricks.",
-    artwork: "https://images.unsplash.com/photo-1581091226825-a6a2a5aee158?w=300&auto=format&fit=crop&q=80",
-    date: "Oct 28, 2026",
-    lengthMinutes: 48,
-    audioUrl: "https://traffic.libsyn.com/syntax/Syntax_0712.mp3",
-    status: "new",
-    lastPosition: 0,
-    isFavorite: false
-  }
-];
 
 let podcasts = [];
 let episodes = [];
@@ -42,16 +24,16 @@ let viewingFavoritesOnly = false;
 let currentPlayingEpId = null;
 let currentPlayingEpisode = null;
 let isPodcastListView = false;
-let appInitialized = false;
+
+// Prevents duplicate listener registration if setup helpers are ever invoked again
 let listenersBound = false;
 
 const speedOptions = [1.0, 1.25, 1.5, 2.0];
 let currentSpeedIndex = 1;
 
-// Track last time position was saved to PostgreSQL (in ms)
+// Throttle playback progress writes to PostgreSQL while keeping localStorage updated continuously
 let lastPositionSyncTime = 0;
 const POSITION_SYNC_INTERVAL_MS = 12000;
-
 
 // DOM ELEMENTS
 const filterTag = document.getElementById('filter-tag');
@@ -84,16 +66,19 @@ const addRssBtn = document.getElementById('add-rss-btn');
 const rssInput = document.getElementById('rss-input');
 const presetButtons = document.querySelectorAll('.preset-btn');
 
+/**
+ * Loads the authenticated user's library, updates UI, and refreshes feeds
+ * unless data saver mode is enabled.
+ */
 async function startAuthenticatedSession(user) {
   setStorageUser(user.id);
 
-  // Optional: show user email/name and wire up a Sign Out button in your menu
   const userLabel = document.getElementById('current-user-label');
   if (userLabel) {
     userLabel.textContent = user.primaryEmailAddress?.emailAddress || user.fullName || 'Signed in';
   }
 
-const signOutBtn = document.getElementById('sign-out-btn');
+  const signOutBtn = document.getElementById('sign-out-btn');
   if (signOutBtn && !signOutBtn.dataset.bound) {
     signOutBtn.dataset.bound = 'true';
     signOutBtn.addEventListener('click', async () => {
@@ -112,6 +97,9 @@ const signOutBtn = document.getElementById('sign-out-btn');
   }
 }
 
+/**
+ * Resets in-memory state, stops audio playback, and switches storage scope to 'guest'.
+ */
 function handleSignedOut() {
   podcasts = [];
   episodes = [];
@@ -129,7 +117,6 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   setupEventListeners();
   setupAudioListeners();
-  appInitialized = true;
 
   await initAuth({
     onSignedIn: startAuthenticatedSession,
@@ -137,6 +124,10 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
 });
 
+/**
+ * Fetches podcasts and episodes from the backend API, falling back to
+ * the active user's localStorage cache if offline or unreachable.
+ */
 async function loadLibraryFromBackend() {
   try {
     const res = await fetch('/api/library');
@@ -145,12 +136,12 @@ async function loadLibraryFromBackend() {
 
     podcasts = Array.isArray(data.podcasts) ? data.podcasts : [];
     episodes = Array.isArray(data.episodes)
-      ? data.episodes.map(ep => ({
+      ? data.episodes.map((ep) => ({
           ...ep,
           status: ep.status || 'new',
           description: ep.description || '',
           lastPosition: ep.lastPosition || 0,
-          isFavorite: !!ep.isFavorite
+          isFavorite: Boolean(ep.isFavorite)
         }))
       : [];
 
@@ -162,6 +153,9 @@ async function loadLibraryFromBackend() {
   }
 }
 
+/**
+ * Persists partial updates (status, favorite, playback position, duration) for an episode.
+ */
 async function patchEpisode(epId, payload) {
   try {
     const res = await fetch(`/api/episodes/${encodeURIComponent(epId)}`, {
@@ -202,7 +196,7 @@ function setFilter(podcastId) {
     filterTag.classList.add('hidden');
   } else {
     activeFilterId = podcastId;
-    const pod = podcasts.find(p => p.id === podcastId);
+    const pod = podcasts.find((p) => p.id === podcastId);
     filterName.textContent = pod ? pod.title : 'Filtered';
     filterTag.classList.remove('hidden');
   }
@@ -228,8 +222,8 @@ function toggleFinishedView() {
 }
 
 async function deletePodcast(id) {
-  podcasts = podcasts.filter(p => p.id !== id);
-  episodes = episodes.filter(e => e.podcastId !== id);
+  podcasts = podcasts.filter((p) => p.id !== id);
+  episodes = episodes.filter((e) => e.podcastId !== id);
   if (activeFilterId === id) setFilter(null);
   syncLocalCache();
   updateUI();
@@ -247,22 +241,23 @@ async function deletePodcast(id) {
 }
 
 async function toggleEpisodeStatus(epId) {
-  const ep = episodes.find(e => e.id === epId);
-  if (ep) {
-    const nextStatus = ep.status === 'finished' ? 'new' : 'finished';
-    ep.status = nextStatus;
+  const ep = episodes.find((e) => e.id === epId);
+  if (!ep) return;
 
-    if (nextStatus === 'finished') {
-      ep.isFavorite = false;
-    }
+  const nextStatus = ep.status === 'finished' ? 'new' : 'finished';
+  ep.status = nextStatus;
 
-    syncLocalCache();
-    updateUI();
-    await patchEpisode(epId, {
-      status: ep.status,
-      isFavorite: ep.isFavorite
-    });
+  // Finished episodes clear favorite state so they don't linger in active favorites
+  if (nextStatus === 'finished') {
+    ep.isFavorite = false;
   }
+
+  syncLocalCache();
+  updateUI();
+  await patchEpisode(epId, {
+    status: ep.status,
+    isFavorite: ep.isFavorite
+  });
 }
 
 function togglePlayEpisode(ep) {
@@ -283,14 +278,9 @@ function togglePlayEpisode(ep) {
 
   audioElement.src = ep.audioUrl;
   audioElement.playbackRate = speedOptions[currentSpeedIndex];
+  audioElement.currentTime = ep.lastPosition && ep.lastPosition > 0 ? ep.lastPosition : 0;
 
-  if (ep.lastPosition && ep.lastPosition > 0) {
-    audioElement.currentTime = ep.lastPosition;
-  } else {
-    audioElement.currentTime = 0;
-  }
-
-  audioElement.play().catch(e => console.error("Playback error:", e));
+  audioElement.play().catch((e) => console.error('Playback error:', e));
   updateMediaSession(ep, audioElement);
 
   playerTitle.textContent = ep.title;
@@ -302,7 +292,7 @@ function togglePlayEpisode(ep) {
 
 async function addPodcastFromFeedUrl(feedUrl) {
   try {
-    addRssBtn.textContent = "Fetching...";
+    addRssBtn.textContent = 'Fetching...';
     addRssBtn.disabled = true;
 
     const { newPodcast, newEpisodes } = await parseFeedUrl(feedUrl);
@@ -329,10 +319,10 @@ async function addPodcastFromFeedUrl(feedUrl) {
     rssInput.value = '';
     if (addModal) addModal.classList.add('hidden');
   } catch (err) {
-    console.error("Backend fetch error:", err);
-    alert(err.message || "Could not add podcast feed.");
+    console.error('Backend fetch error:', err);
+    alert(err.message || 'Could not add podcast feed.');
   } finally {
-    addRssBtn.textContent = "Add Feed";
+    addRssBtn.textContent = 'Add Feed';
     addRssBtn.disabled = false;
   }
 }
@@ -342,17 +332,17 @@ async function refreshAllFeeds(isAutomatic = false) {
 
   const refreshBtn = document.getElementById('refresh-btn');
   if (!isAutomatic && refreshBtn) {
-    refreshBtn.textContent = "Refreshing...";
+    refreshBtn.textContent = 'Refreshing...';
     refreshBtn.disabled = true;
   }
 
   const candidateNewEpisodes = [];
 
-  for (let pod of podcasts) {
+  for (const pod of podcasts) {
     try {
       const { newEpisodes } = await parseFeedUrl(pod.feedUrl);
-      newEpisodes.forEach(newEp => {
-        const existingEp = episodes.find(e => e.audioUrl === newEp.audioUrl);
+      newEpisodes.forEach((newEp) => {
+        const existingEp = episodes.find((e) => e.audioUrl === newEp.audioUrl);
         if (!existingEp) {
           candidateNewEpisodes.push({
             ...newEp,
@@ -376,13 +366,13 @@ async function refreshAllFeeds(isAutomatic = false) {
         body: JSON.stringify({ episodes: candidateNewEpisodes })
       });
 
-if (res.ok) {
+      if (res.ok) {
         const data = await res.json();
         newEpisodesAdded = data.insertedCount || 0;
         podcasts = data.podcasts;
         episodes = data.episodes;
         if (currentPlayingEpId) {
-          currentPlayingEpisode = episodes.find(e => e.id === currentPlayingEpId) || currentPlayingEpisode;
+          currentPlayingEpisode = episodes.find((e) => e.id === currentPlayingEpId) || currentPlayingEpisode;
         }
         syncLocalCache();
       }
@@ -394,7 +384,7 @@ if (res.ok) {
   updateUI();
 
   if (!isAutomatic && refreshBtn) {
-    refreshBtn.textContent = "Refresh Feeds";
+    refreshBtn.textContent = 'Refresh Feeds';
     refreshBtn.disabled = false;
     alert(`Refresh complete! Found ${newEpisodesAdded} new episodes.`);
   }
@@ -424,9 +414,10 @@ function syncPlaybackButtons() {
 }
 
 function setupAudioListeners() {
-if (audioElement.dataset.listenersBound === 'true') return;
+  if (audioElement.dataset.listenersBound === 'true') return;
   audioElement.dataset.listenersBound = 'true';
-audioElement.addEventListener('play', () => {
+
+  audioElement.addEventListener('play', () => {
     syncPlaybackButtons();
   });
 
@@ -462,7 +453,7 @@ audioElement.addEventListener('play', () => {
 
   audioElement.addEventListener('ended', () => {
     if (currentPlayingEpId) {
-      const ep = episodes.find(e => e.id === currentPlayingEpId);
+      const ep = episodes.find((e) => e.id === currentPlayingEpId);
       if (ep) {
         ep.status = 'finished';
         ep.lastPosition = 0;
@@ -481,7 +472,7 @@ audioElement.addEventListener('play', () => {
   audioElement.addEventListener('loadedmetadata', () => {
     if (!isNaN(audioElement.duration) && currentPlayingEpId) {
       const exactMins = Math.round(audioElement.duration / 60);
-      const ep = episodes.find(e => e.id === currentPlayingEpId);
+      const ep = episodes.find((e) => e.id === currentPlayingEpId);
       if (ep && ep.lengthMinutes !== exactMins) {
         ep.lengthMinutes = exactMins;
         syncLocalCache();
@@ -513,6 +504,7 @@ audioElement.addEventListener('play', () => {
 function setupEventListeners() {
   if (listenersBound) return;
   listenersBound = true;
+
   if (showFinishedBtn) {
     showFinishedBtn.addEventListener('click', toggleFinishedView);
   }
@@ -548,31 +540,31 @@ function setupEventListeners() {
     }
   });
 
-skipBackBtn.addEventListener('click', () => {
-  if (!audioElement.src) return;
-  const target = Math.max(0, (audioElement.currentTime || 0) - 10);
-  try {
-    audioElement.currentTime = target;
-    currentTimeEl.textContent = formatTime(target);
-  } catch (err) {
-    console.warn('Seek backward failed:', err);
-  }
-});
+  skipBackBtn.addEventListener('click', () => {
+    if (!audioElement.src) return;
+    const target = Math.max(0, (audioElement.currentTime || 0) - 10);
+    try {
+      audioElement.currentTime = target;
+      currentTimeEl.textContent = formatTime(target);
+    } catch (err) {
+      console.warn('Seek backward failed:', err);
+    }
+  });
 
-skipFwdBtn.addEventListener('click', () => {
-  if (!audioElement.src) return;
-  const current = audioElement.currentTime || 0;
-  const duration = Number.isFinite(audioElement.duration) && audioElement.duration > 0
-    ? audioElement.duration
-    : Infinity;
-  const target = Math.min(duration, current + 30);
-  try {
-    audioElement.currentTime = target;
-    currentTimeEl.textContent = formatTime(target);
-  } catch (err) {
-    console.warn('Seek forward failed:', err);
-  }
-});
+  skipFwdBtn.addEventListener('click', () => {
+    if (!audioElement.src) return;
+    const current = audioElement.currentTime || 0;
+    const duration = Number.isFinite(audioElement.duration) && audioElement.duration > 0
+      ? audioElement.duration
+      : Infinity;
+    const target = Math.min(duration, current + 30);
+    try {
+      audioElement.currentTime = target;
+      currentTimeEl.textContent = formatTime(target);
+    } catch (err) {
+      console.warn('Seek forward failed:', err);
+    }
+  });
 
   speedBtn.addEventListener('click', () => {
     currentSpeedIndex = (currentSpeedIndex + 1) % speedOptions.length;
@@ -593,11 +585,11 @@ skipFwdBtn.addEventListener('click', () => {
     });
   }
 
-  presetButtons.forEach(btn => {
+  presetButtons.forEach((btn) => {
     btn.addEventListener('click', () => {
       const preset = btn.getAttribute('data-preset');
-      let feedUrl = "";
-      if (preset === 'syntax') feedUrl = "https://syntax.fm/feed.xml";
+      let feedUrl = '';
+      if (preset === 'syntax') feedUrl = 'https://syntax.fm/feed.xml';
       if (feedUrl) {
         rssInput.value = feedUrl;
         addPodcastFromFeedUrl(feedUrl);
@@ -623,6 +615,7 @@ skipFwdBtn.addEventListener('click', () => {
     importFileInput.addEventListener('change', importData);
   }
 
+  // Space/Enter toggles playback unless typing in a text field
   document.addEventListener('keydown', (e) => {
     const activeEl = document.activeElement;
     if (activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA')) {
@@ -644,7 +637,7 @@ skipFwdBtn.addEventListener('click', () => {
     }
   });
 
-  // Burger menu toggle on mobile
+  // Mobile burger menu and podcast sidebar toggle
   const burgerMenuBtn = document.getElementById('burger-menu-btn');
   const headerMenu = document.getElementById('header-menu');
   const togglePodcastsBtn = document.getElementById('toggle-podcasts-btn');
@@ -680,20 +673,21 @@ skipFwdBtn.addEventListener('click', () => {
         closeMenu();
       }
     });
-  }}
+  }
+}
 
 function exportData() {
   const backupData = {
-    version: "1.0",
+    version: '1.0',
     exportedAt: new Date().toISOString(),
-    podcasts: podcasts,
-    episodes: episodes
+    podcasts,
+    episodes
   };
 
-  const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(backupData, null, 2));
+  const dataStr = 'data:text/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(backupData, null, 2));
   const downloadAnchor = document.createElement('a');
-  downloadAnchor.setAttribute("href", dataStr);
-  downloadAnchor.setAttribute("download", `podflow_backup_${new Date().toISOString().slice(0, 10)}.json`);
+  downloadAnchor.setAttribute('href', dataStr);
+  downloadAnchor.setAttribute('download', `podflow_backup_${new Date().toISOString().slice(0, 10)}.json`);
   document.body.appendChild(downloadAnchor);
   downloadAnchor.click();
   downloadAnchor.remove();
@@ -704,12 +698,12 @@ function importData(event) {
   if (!file) return;
 
   const reader = new FileReader();
-  reader.onload = async function(e) {
+  reader.onload = async function (e) {
     try {
       const imported = JSON.parse(e.target.result);
       if (imported.podcasts && imported.episodes) {
         for (const pod of imported.podcasts) {
-          const podEpisodes = imported.episodes.filter(ep => ep.podcastId === pod.id);
+          const podEpisodes = imported.episodes.filter((ep) => ep.podcastId === pod.id);
           await fetch('/api/podcasts', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -718,26 +712,26 @@ function importData(event) {
         }
         await loadLibraryFromBackend();
         updateUI();
-        alert("Backup imported into PostgreSQL successfully!");
+        alert('Backup imported into PostgreSQL successfully!');
       } else {
-        alert("Invalid backup file format.");
+        alert('Invalid backup file format.');
       }
     } catch (err) {
-      console.error("Import error:", err);
-      alert("Failed to parse or import the backup file.");
+      console.error('Import error:', err);
+      alert('Failed to parse or import the backup file.');
     }
   };
   reader.readAsText(file);
 }
 
 async function toggleFavoriteEpisode(epId) {
-  const ep = episodes.find(e => e.id === epId);
-  if (ep) {
-    ep.isFavorite = !ep.isFavorite;
-    syncLocalCache();
-    updateUI();
-    await patchEpisode(epId, { isFavorite: ep.isFavorite });
-  }
+  const ep = episodes.find((e) => e.id === epId);
+  if (!ep) return;
+
+  ep.isFavorite = !ep.isFavorite;
+  syncLocalCache();
+  updateUI();
+  await patchEpisode(epId, { isFavorite: ep.isFavorite });
 }
 
 function toggleFavoritesView() {

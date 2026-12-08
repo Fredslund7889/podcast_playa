@@ -1,11 +1,19 @@
 // js/auth.js
+// Manages Clerk v6 browser initialization, sign-in gate visibility, and sign-out.
 let clerkInstance = null;
 
+/**
+ * Extracts the Clerk Frontend API hostname from a publishable key
+ * (e.g., pk_test_... -> base64 string ending with '$').
+ */
 function getClerkFrontendApi(publishableKey) {
   const encoded = publishableKey.replace(/^pk_(test|live)_/, '');
   return atob(encoded).replace(/\$$/, '');
 }
 
+/**
+ * Loads an external script once and resolves when ready.
+ */
 function loadScript(src, attrs = {}) {
   return new Promise((resolve, reject) => {
     const existing = document.querySelector(`script[src="${src}"]`);
@@ -30,6 +38,9 @@ function loadScript(src, attrs = {}) {
   });
 }
 
+/**
+ * Loads Clerk v6 with UI components.
+ */
 async function loadClerkV6WithUi(publishableKey) {
   const frontendApi = getClerkFrontendApi(publishableKey);
 
@@ -55,6 +66,9 @@ async function loadClerkV6WithUi(publishableKey) {
   return clerk;
 }
 
+/**
+ * Initializes the authentication system.
+ */
 export async function initAuth({ onSignedIn, onSignedOut }) {
   const configRes = await fetch('/api/config');
   const { publishableKey } = await configRes.json();
@@ -88,6 +102,9 @@ export async function initAuth({ onSignedIn, onSignedOut }) {
   await handleState();
 }
 
+/**
+ * Signs out the current user.
+ */
 export async function signOutUser() {
   if (clerkInstance) {
     await clerkInstance.signOut();

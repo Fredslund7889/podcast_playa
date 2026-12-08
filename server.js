@@ -16,6 +16,9 @@ app.use(express.json({ limit: '100mb' }));
 app.use(express.static(__dirname));
 app.use(clerkMiddleware());
 
+/**
+ * Enforces an authenticated Clerk session and attaches req.userId.
+ */
 function requireUser(req, res, next) {
   const { userId } = getAuth(req);
   if (!userId) {
@@ -25,6 +28,9 @@ function requireUser(req, res, next) {
   next();
 }
 
+/**
+ * Prefixes record IDs with `${userId}_` so primary/foreign keys remain unique per user.
+ */
 function scopeId(userId, id) {
   if (!id) return id;
   const prefix = `${userId}_`;
@@ -38,7 +44,7 @@ app.get('/api/config', (req, res) => {
   });
 });
 
-// Helper: fetch both podcasts and episodes formatted for the frontend, scoped to userId
+// Fetches both podcasts and episodes formatted for the frontend, scoped to userId
 async function getLibraryData(userId) {
   const [podsRes, epsRes] = await Promise.all([
     pool.query(
@@ -84,7 +90,7 @@ async function getLibraryData(userId) {
   };
 }
 
-// Fetch raw RSS XML from the server
+// Proxies RSS XML fetches to avoid browser CORS restrictions
 app.get('/api/parse-feed', requireUser, async (req, res) => {
   const feedUrl = req.query.url;
   if (!feedUrl) {
@@ -110,7 +116,7 @@ app.get('/api/parse-feed', requireUser, async (req, res) => {
   }
 });
 
-// Load all podcasts and episodes for the signed-in user
+// Loads all podcasts and episodes for the signed-in user
 app.get('/api/library', requireUser, async (req, res) => {
   try {
     const library = await getLibraryData(req.userId);
@@ -121,7 +127,7 @@ app.get('/api/library', requireUser, async (req, res) => {
   }
 });
 
-// Save a newly parsed podcast and its episodes for the signed-in user
+// Saves a newly parsed podcast and its episodes atomically for the signed-in user
 app.post('/api/podcasts', requireUser, async (req, res) => {
   const { podcast, episodes = [] } = req.body;
 
@@ -193,7 +199,7 @@ app.post('/api/podcasts', requireUser, async (req, res) => {
   }
 });
 
-// Insert newly fetched episodes from a feed refresh for the signed-in user
+// Inserts newly fetched episodes from a feed refresh without overwriting user state
 app.post('/api/feeds/refresh', requireUser, async (req, res) => {
   const { episodes = [] } = req.body;
 
@@ -252,7 +258,7 @@ app.post('/api/feeds/refresh', requireUser, async (req, res) => {
   }
 });
 
-// Update episode status, favorite flag, playback position, or duration (scoped to signed-in user)
+// Updates episode status, favorite flag, playback position, or duration for the signed-in user
 app.patch('/api/episodes/:id', requireUser, async (req, res) => {
   const { id } = req.params;
   const scopedId = scopeId(req.userId, id);
@@ -302,7 +308,7 @@ app.patch('/api/episodes/:id', requireUser, async (req, res) => {
   }
 });
 
-// Delete a podcast owned by the signed-in user (cascades to its episodes)
+// Deletes a podcast owned by the signed-in user (cascades to its episodes)
 app.delete('/api/podcasts/:id', requireUser, async (req, res) => {
   const { id } = req.params;
   const scopedId = scopeId(req.userId, id);

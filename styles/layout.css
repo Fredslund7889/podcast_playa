@@ -1,3 +1,7 @@
+/* styles/layout.css
+ * Split-pane workspace layout for podcasts sidebar and episodes table.
+ */
+
 .app-container {
   display: flex;
   flex: 1;

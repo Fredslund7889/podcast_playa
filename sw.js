@@ -11,6 +11,7 @@ const STATIC_ASSETS = [
   '/styles/components/player.css',
   '/styles/components/modals.css',
   '/js/app.js',
+  '/js/auth.js',
   '/js/audioPlayer.js',
   '/js/rssParser.js',
   '/js/storage.js',
@@ -36,12 +37,12 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
 
-  // Never intercept API calls or external audio streams
+  // Bypass service worker cache for authenticated API endpoints and external audio streams
   if (url.pathname.startsWith('/api/') || url.origin !== self.location.origin) {
     return;
   }
 
-  // Network-first for HTML/JS/CSS so updates appear immediately, falling back to cache
+  // Network-first for same-origin static assets so deploys take effect immediately
   event.respondWith(
     fetch(event.request)
       .then((response) => {

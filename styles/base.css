@@ -1,3 +1,7 @@
+/* styles/base.css
+ * Global reset, dark theme custom properties, and shared visibility utilities.
+ */
+
 * {
   margin: 0;
   padding: 0;

@@ -1,9 +1,18 @@
+// js/audioPlayer.js
+// Formats playback times/durations and integrates with the browser Media Session API.
+
+/**
+ * Formats seconds into M:SS (e.g., 125 -> "2:05").
+ */
 export function formatTime(seconds) {
   const mins = Math.floor(seconds / 60);
   const secs = Math.floor(seconds % 60);
   return `${mins}:${secs < 10 ? '0' : ''}${secs}`;
 }
 
+/**
+ * Formats a minute value into H:MM (e.g., 75 -> "1:15").
+ */
 export function formatDuration(mins) {
   if (mins === null || mins === undefined || isNaN(mins) || mins < 0) return '--:--';
   const totalMins = Math.round(Number(mins));
@@ -12,6 +21,9 @@ export function formatDuration(mins) {
   return `${hours}:${remainingMins < 10 ? '0' : ''}${remainingMins}`;
 }
 
+/**
+ * Updates lock-screen / OS media controls for the active episode.
+ */
 export function updateMediaSession(episode, audioElement) {
   if (!('mediaSession' in navigator) || !episode) return;
 

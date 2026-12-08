@@ -1,3 +1,7 @@
+// db.js
+// Configures the PostgreSQL connection pool and ensures per-user tables,
+// constraints, and indexes exist on startup.
+
 import pg from 'pg';
 
 const { Pool } = pg;
@@ -8,6 +12,7 @@ if (!connectionString) {
   console.warn('Warning: DATABASE_URL is not set.');
 }
 
+// Enable SSL for hosted/remote Postgres connections while allowing local dev without SSL
 const useSsl =
   process.env.NODE_ENV === 'production' ||
   (connectionString && !connectionString.includes('localhost') && !connectionString.includes('127.0.0.1'));
@@ -17,6 +22,9 @@ export const pool = new Pool({
   ssl: useSsl ? { rejectUnauthorized: false } : false
 });
 
+/**
+ * Initializes schema and idempotent migrations for user-scoped podcasts and episodes.
+ */
 export async function initDb() {
   const client = await pool.connect();
   try {
@@ -53,7 +61,7 @@ export async function initDb() {
       );
     `);
 
-    // Migrate existing tables safely
+    // Migrate pre-auth tables so different users can subscribe to the same feed/episode
     await client.query(`
       ALTER TABLE podcasts ADD COLUMN IF NOT EXISTS user_id TEXT;
       ALTER TABLE episodes ADD COLUMN IF NOT EXISTS user_id TEXT;
