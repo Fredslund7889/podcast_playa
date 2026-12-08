@@ -1,6 +1,28 @@
 // js/auth.js
 let clerkInstance = null;
 
+function getClerkFrontendApi(publishableKey) {
+  const encoded = publishableKey.replace(/^pk_(test|live)_/, '');
+  return atob(encoded).replace(/\$$/, '');
+}
+
+function loadClerkBrowserScript(publishableKey) {
+  if (window.Clerk) return Promise.resolve(window.Clerk);
+
+  const frontendApi = getClerkFrontendApi(publishableKey);
+
+  return new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = `https://${frontendApi}/npm/@clerk/clerk-js@latest/dist/clerk.browser.js`;
+    script.async = true;
+    script.crossOrigin = 'anonymous';
+    script.setAttribute('data-clerk-publishable-key', publishableKey);
+    script.onload = () => resolve(window.Clerk);
+    script.onerror = () => reject(new Error('Failed to load Clerk browser script'));
+    document.head.appendChild(script);
+  });
+}
+
 export async function initAuth({ onSignedIn, onSignedOut }) {
   const configRes = await fetch('/api/config');
   const { publishableKey } = await configRes.json();
@@ -9,12 +31,7 @@ export async function initAuth({ onSignedIn, onSignedOut }) {
     throw new Error('Missing CLERK_PUBLISHABLE_KEY from /api/config');
   }
 
-  const [{ Clerk }, { ClerkUI }] = await Promise.all([
-    import('https://cdn.jsdelivr.net/npm/@clerk/clerk-js@latest/+esm'),
-    import('https://cdn.jsdelivr.net/npm/@clerk/ui@latest/+esm')
-  ]);
-
-  const clerk = new Clerk(publishableKey, { ui: ClerkUI });
+  const clerk = await loadClerkBrowserScript(publishableKey);
   await clerk.load();
   clerkInstance = clerk;
 
