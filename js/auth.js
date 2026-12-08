@@ -13,7 +13,7 @@ function loadClerkBrowserScript(publishableKey) {
 
   return new Promise((resolve, reject) => {
     const script = document.createElement('script');
-    script.src = `https://${frontendApi}/npm/@clerk/clerk-js@latest/dist/clerk.browser.js`;
+    script.src = `https://${frontendApi}/npm/@clerk/clerk-js@5/dist/clerk.browser.js`;
     script.async = true;
     script.crossOrigin = 'anonymous';
     script.setAttribute('data-clerk-publishable-key', publishableKey);
