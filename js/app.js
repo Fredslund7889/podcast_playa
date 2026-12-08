@@ -3,7 +3,7 @@ import { parseFeedUrl } from './rssParser.js';
 import { formatTime, updateMediaSession } from './audioPlayer.js';
 import { renderPodcasts, renderEpisodes } from './ui.js';
 import { initAuth, signOutUser } from './auth.js';
-import { setStorageUser, clearLibraryCache } from './storage.js';
+import { setStorageUser, clearUserStorage } from './storage.js';
 
 // DEFAULT FALLBACK MOCK DATA (used only if backend is unreachable and local cache is empty)
 const DEFAULT_PODCASTS = [
@@ -93,11 +93,11 @@ async function startAuthenticatedSession(user) {
     userLabel.textContent = user.primaryEmailAddress?.emailAddress || user.fullName || 'Signed in';
   }
 
-  const signOutBtn = document.getElementById('sign-out-btn');
+const signOutBtn = document.getElementById('sign-out-btn');
   if (signOutBtn && !signOutBtn.dataset.bound) {
     signOutBtn.dataset.bound = 'true';
     signOutBtn.addEventListener('click', async () => {
-      clearLibraryCache();
+      clearUserStorage();
       await signOutUser();
     });
   }
