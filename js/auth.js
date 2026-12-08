@@ -33,13 +33,12 @@ function loadScript(src, attrs = {}) {
 async function loadClerkV6WithUi(publishableKey) {
   const frontendApi = getClerkFrontendApi(publishableKey);
 
+  // UI bundle first (it registers window.__internal_ClerkUICtor)
+  await loadScript(`https://${frontendApi}/npm/@clerk/ui@1/dist/ui.browser.js`);
+
   await loadScript(
     `https://${frontendApi}/npm/@clerk/clerk-js@6/dist/clerk.browser.js`,
     { 'data-clerk-publishable-key': publishableKey }
-  );
-
-  await loadScript(
-    `https://${frontendApi}/npm/@clerk/ui@6/dist/ui.browser.js`
   );
 
   const clerk = window.Clerk;
@@ -47,8 +46,12 @@ async function loadClerkV6WithUi(publishableKey) {
     throw new Error('window.Clerk was not available after loading clerk.browser.js');
   }
 
-  const ui = window.__internal_ClerkUICtor;
-  await clerk.load(ui ? { ui } : undefined);
+  const ClerkUI = window.__internal_ClerkUICtor;
+  if (!ClerkUI) {
+    throw new Error('Clerk UI bundle did not register window.__internal_ClerkUICtor');
+  }
+
+  await clerk.load({ ui: { ClerkUI } });
   return clerk;
 }
 
