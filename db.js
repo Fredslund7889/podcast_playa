@@ -1,6 +1,6 @@
 // db.js
-// Configures the PostgreSQL connection pool and ensures per-user tables,
-// constraints, and indexes exist on startup.
+// Configures the PostgreSQL connection pool and ensures user-scoped
+// podcasts and episodes tables exist on startup.
 
 import pg from 'pg';
 
@@ -12,7 +12,7 @@ if (!connectionString) {
   console.warn('Warning: DATABASE_URL is not set.');
 }
 
-// Enable SSL for hosted/remote Postgres connections while allowing local dev without SSL
+// Enable SSL for Railway / remote Postgres while allowing local dev without SSL
 const useSsl =
   process.env.NODE_ENV === 'production' ||
   (connectionString && !connectionString.includes('localhost') && !connectionString.includes('127.0.0.1'));
@@ -23,7 +23,7 @@ export const pool = new Pool({
 });
 
 /**
- * Initializes schema and idempotent migrations for user-scoped podcasts and episodes.
+ * Ensures the podcasts and episodes tables and user_id indexes exist.
  */
 export async function initDb() {
   const client = await pool.connect();
@@ -31,7 +31,7 @@ export async function initDb() {
     await client.query(`
       CREATE TABLE IF NOT EXISTS podcasts (
         id TEXT PRIMARY KEY,
-        user_id TEXT,
+        user_id TEXT NOT NULL,
         title TEXT NOT NULL,
         author TEXT,
         artwork TEXT,
@@ -39,12 +39,10 @@ export async function initDb() {
         created_at TIMESTAMPTZ DEFAULT NOW(),
         UNIQUE (user_id, feed_url)
       );
-    `);
 
-    await client.query(`
       CREATE TABLE IF NOT EXISTS episodes (
         id TEXT PRIMARY KEY,
-        user_id TEXT,
+        user_id TEXT NOT NULL,
         podcast_id TEXT NOT NULL REFERENCES podcasts(id) ON DELETE CASCADE,
         podcast_title TEXT,
         title TEXT NOT NULL,
@@ -59,40 +57,12 @@ export async function initDb() {
         created_at TIMESTAMPTZ DEFAULT NOW(),
         UNIQUE (user_id, audio_url)
       );
-    `);
 
-    // Migrate pre-auth tables so different users can subscribe to the same feed/episode
-    await client.query(`
-      ALTER TABLE podcasts ADD COLUMN IF NOT EXISTS user_id TEXT;
-      ALTER TABLE episodes ADD COLUMN IF NOT EXISTS user_id TEXT;
-
-      ALTER TABLE podcasts DROP CONSTRAINT IF EXISTS podcasts_feed_url_key;
-      ALTER TABLE episodes DROP CONSTRAINT IF EXISTS episodes_audio_url_key;
-    `);
-
-    await client.query(`
-      DO $$
-      BEGIN
-        IF NOT EXISTS (
-          SELECT 1 FROM pg_constraint WHERE conname = 'podcasts_user_id_feed_url_key'
-        ) THEN
-          ALTER TABLE podcasts ADD CONSTRAINT podcasts_user_id_feed_url_key UNIQUE (user_id, feed_url);
-        END IF;
-
-        IF NOT EXISTS (
-          SELECT 1 FROM pg_constraint WHERE conname = 'episodes_user_id_audio_url_key'
-        ) THEN
-          ALTER TABLE episodes ADD CONSTRAINT episodes_user_id_audio_url_key UNIQUE (user_id, audio_url);
-        END IF;
-      END $$;
-    `);
-
-    await client.query(`
       CREATE INDEX IF NOT EXISTS idx_podcasts_user_id ON podcasts(user_id);
       CREATE INDEX IF NOT EXISTS idx_episodes_user_id ON episodes(user_id);
     `);
 
-    console.log('PostgreSQL tables ready (podcasts, episodes with user_id scoping)');
+    console.log('PostgreSQL tables ready');
   } finally {
     client.release();
   }
