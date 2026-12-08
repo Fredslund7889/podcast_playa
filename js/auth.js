@@ -9,8 +9,12 @@ export async function initAuth({ onSignedIn, onSignedOut }) {
     throw new Error('Missing CLERK_PUBLISHABLE_KEY from /api/config');
   }
 
-  const { Clerk } = await import('https://cdn.jsdelivr.net/npm/@clerk/clerk-js@latest/+esm');
-  const clerk = new Clerk(publishableKey);
+  const [{ Clerk }, { ClerkUI }] = await Promise.all([
+    import('https://cdn.jsdelivr.net/npm/@clerk/clerk-js@latest/+esm'),
+    import('https://cdn.jsdelivr.net/npm/@clerk/ui@latest/+esm')
+  ]);
+
+  const clerk = new Clerk(publishableKey, { ui: ClerkUI });
   await clerk.load();
   clerkInstance = clerk;
 
