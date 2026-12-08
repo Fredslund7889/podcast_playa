@@ -44,6 +44,8 @@
       <button id="export-btn" class="btn-secondary" title="Export subscriptions & history to JSON">Export Backup</button>
       <button id="import-btn" class="btn-secondary" title="Import subscriptions & history from JSON">Import Backup</button>
       <button id="toggle-podcasts-btn" class="btn-secondary mobile-only-btn" type="button">Show Podcasts</button>
+      <span id="current-user-label" class="current-user-label"></span>
+      <button id="sign-out-btn" class="btn-secondary" type="button">Sign Out</button>
       <input type="file" id="import-file-input" accept=".json" class="hidden">
     </div>
   </header>
@@ -163,6 +165,11 @@
       </div>
     </div>
   </div>
+
+  <!-- Auth Gate (shown when signed out) -->
+<div id="auth-gate" class="auth-gate hidden">
+  <div id="clerk-sign-in"></div>
+</div>
 
   <!-- HTML5 AUDIO ELEMENT -->
   <audio id="audio-element" preload="none"></audio>

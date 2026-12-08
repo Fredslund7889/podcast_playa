@@ -2,6 +2,8 @@ import { STORAGE_KEY_PODCASTS, STORAGE_KEY_EPISODES, loadFromStorage, saveToStor
 import { parseFeedUrl } from './rssParser.js';
 import { formatTime, updateMediaSession } from './audioPlayer.js';
 import { renderPodcasts, renderEpisodes } from './ui.js';
+import { initAuth, signOutUser } from './auth.js';
+import { setStorageUser, clearLibraryCache } from './storage.js';
 
 // DEFAULT FALLBACK MOCK DATA (used only if backend is unreachable and local cache is empty)
 const DEFAULT_PODCASTS = [
@@ -40,6 +42,8 @@ let viewingFavoritesOnly = false;
 let currentPlayingEpId = null;
 let currentPlayingEpisode = null;
 let isPodcastListView = false;
+let appInitialized = false;
+let listenersBound = false;
 
 const speedOptions = [1.0, 1.25, 1.5, 2.0];
 let currentSpeedIndex = 1;
@@ -47,6 +51,7 @@ let currentSpeedIndex = 1;
 // Track last time position was saved to PostgreSQL (in ms)
 let lastPositionSyncTime = 0;
 const POSITION_SYNC_INTERVAL_MS = 12000;
+
 
 // DOM ELEMENTS
 const filterTag = document.getElementById('filter-tag');
@@ -79,16 +84,57 @@ const addRssBtn = document.getElementById('add-rss-btn');
 const rssInput = document.getElementById('rss-input');
 const presetButtons = document.querySelectorAll('.preset-btn');
 
+async function startAuthenticatedSession(user) {
+  setStorageUser(user.id);
+
+  // Optional: show user email/name and wire up a Sign Out button in your menu
+  const userLabel = document.getElementById('current-user-label');
+  if (userLabel) {
+    userLabel.textContent = user.primaryEmailAddress?.emailAddress || user.fullName || 'Signed in';
+  }
+
+  const signOutBtn = document.getElementById('sign-out-btn');
+  if (signOutBtn && !signOutBtn.dataset.bound) {
+    signOutBtn.dataset.bound = 'true';
+    signOutBtn.addEventListener('click', async () => {
+      clearLibraryCache();
+      await signOutUser();
+    });
+  }
+
+  await loadLibraryFromBackend();
+  updateUI();
+
+  const connection = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+  const isDataSaverOn = Boolean(connection && connection.saveData);
+  if (!isDataSaverOn) {
+    refreshAllFeeds(true);
+  }
+}
+
+function handleSignedOut() {
+  podcasts = [];
+  episodes = [];
+  currentPlayingEpId = null;
+  currentPlayingEpisode = null;
+  audioElement.pause();
+  audioElement.removeAttribute('src');
+  setStorageUser('guest');
+  updateUI();
+}
+
 document.addEventListener('DOMContentLoaded', async () => {
   speedBtn.textContent = `${speedOptions[currentSpeedIndex]}x`;
   audioElement.playbackRate = speedOptions[currentSpeedIndex];
 
   setupEventListeners();
   setupAudioListeners();
+  appInitialized = true;
 
-  await loadLibraryFromBackend();
-  updateUI();
-  refreshAllFeeds(true);
+  await initAuth({
+    onSignedIn: startAuthenticatedSession,
+    onSignedOut: handleSignedOut
+  });
 });
 
 async function loadLibraryFromBackend() {
@@ -111,8 +157,8 @@ async function loadLibraryFromBackend() {
     saveToStorage(podcasts, episodes);
   } catch (err) {
     console.warn('Could not load library from backend, falling back to local cache:', err);
-    podcasts = loadFromStorage(STORAGE_KEY_PODCASTS, DEFAULT_PODCASTS);
-    episodes = loadFromStorage(STORAGE_KEY_EPISODES, DEFAULT_EPISODES);
+    podcasts = loadFromStorage(STORAGE_KEY_PODCASTS, []);
+    episodes = loadFromStorage(STORAGE_KEY_EPISODES, []);
   }
 }
 
@@ -378,6 +424,8 @@ function syncPlaybackButtons() {
 }
 
 function setupAudioListeners() {
+if (audioElement.dataset.listenersBound === 'true') return;
+  audioElement.dataset.listenersBound = 'true';
 audioElement.addEventListener('play', () => {
     syncPlaybackButtons();
   });
@@ -463,6 +511,8 @@ audioElement.addEventListener('play', () => {
 }
 
 function setupEventListeners() {
+  if (listenersBound) return;
+  listenersBound = true;
   if (showFinishedBtn) {
     showFinishedBtn.addEventListener('click', toggleFinishedView);
   }

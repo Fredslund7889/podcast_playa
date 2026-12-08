@@ -121,6 +121,25 @@
   cursor: pointer;
 }
 
+.current-user-label {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  padding: 0 6px;
+  white-space: nowrap;
+}
+
+.auth-gate {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background-color: rgba(11, 15, 23, 0.92);
+  backdrop-filter: blur(6px);
+}
+
 @media (max-width: 768px) {
   .header {
     flex-direction: column;
@@ -149,6 +168,16 @@
     width: 100%;
     justify-content: flex-start;
     text-align: left;
+  }
+
+  .header-actions #sign-out-btn {
+    width: 100%;
+    justify-content: flex-start;
+    text-align: left;
+  }
+
+  .current-user-label {
+    padding: 4px 2px;
   }
 }
 

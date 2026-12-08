@@ -3,6 +3,7 @@ import cors from 'cors';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { pool, initDb } from './db.js';
+import { clerkMiddleware, getAuth } from '@clerk/express';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -13,11 +14,35 @@ const PORT = process.env.PORT || 3000;
 app.use(cors());
 app.use(express.json({ limit: '100mb' }));
 app.use(express.static(__dirname));
+app.use(clerkMiddleware());
 
-// Helper: fetch both podcasts and episodes formatted for the frontend
-async function getLibraryData() {
+function requireUser(req, res, next) {
+  const { userId } = getAuth(req);
+  if (!userId) {
+    return res.status(401).json({ error: 'Sign in required' });
+  }
+  req.userId = userId;
+  next();
+}
+
+function scopeId(userId, id) {
+  if (!id) return id;
+  const prefix = `${userId}_`;
+  return String(id).startsWith(prefix) ? String(id) : `${prefix}${id}`;
+}
+
+// Public config for frontend Clerk initialization
+app.get('/api/config', (req, res) => {
+  res.json({
+    publishableKey: process.env.CLERK_PUBLISHABLE_KEY || ''
+  });
+});
+
+// Helper: fetch both podcasts and episodes formatted for the frontend, scoped to userId
+async function getLibraryData(userId) {
   const [podsRes, epsRes] = await Promise.all([
-    pool.query(`
+    pool.query(
+      `
       SELECT
         id,
         title,
@@ -25,9 +50,13 @@ async function getLibraryData() {
         artwork,
         feed_url AS "feedUrl"
       FROM podcasts
+      WHERE user_id = $1
       ORDER BY created_at DESC
-    `),
-    pool.query(`
+      `,
+      [userId]
+    ),
+    pool.query(
+      `
       SELECT
         id,
         podcast_id AS "podcastId",
@@ -42,8 +71,11 @@ async function getLibraryData() {
         last_position AS "lastPosition",
         is_favorite AS "isFavorite"
       FROM episodes
+      WHERE user_id = $1
       ORDER BY created_at DESC
-    `)
+      `,
+      [userId]
+    )
   ]);
 
   return {
@@ -53,7 +85,7 @@ async function getLibraryData() {
 }
 
 // Fetch raw RSS XML from the server
-app.get('/api/parse-feed', async (req, res) => {
+app.get('/api/parse-feed', requireUser, async (req, res) => {
   const feedUrl = req.query.url;
   if (!feedUrl) {
     return res.status(400).json({ error: 'Missing feed URL' });
@@ -78,10 +110,10 @@ app.get('/api/parse-feed', async (req, res) => {
   }
 });
 
-// Load all podcasts and episodes from PostgreSQL
-app.get('/api/library', async (req, res) => {
+// Load all podcasts and episodes for the signed-in user
+app.get('/api/library', requireUser, async (req, res) => {
   try {
-    const library = await getLibraryData();
+    const library = await getLibraryData(req.userId);
     res.json(library);
   } catch (err) {
     console.error('GET /api/library error:', err);
@@ -89,13 +121,15 @@ app.get('/api/library', async (req, res) => {
   }
 });
 
-// Save a newly parsed podcast and its episodes
-app.post('/api/podcasts', async (req, res) => {
+// Save a newly parsed podcast and its episodes for the signed-in user
+app.post('/api/podcasts', requireUser, async (req, res) => {
   const { podcast, episodes = [] } = req.body;
 
   if (!podcast || !podcast.id || !podcast.title || !podcast.feedUrl) {
     return res.status(400).json({ error: 'Invalid podcast payload' });
   }
+
+  const scopedPodcastId = scopeId(req.userId, podcast.id);
 
   const client = await pool.connect();
   try {
@@ -103,32 +137,36 @@ app.post('/api/podcasts', async (req, res) => {
 
     await client.query(
       `
-      INSERT INTO podcasts (id, title, author, artwork, feed_url)
-      VALUES ($1, $2, $3, $4, $5)
-      ON CONFLICT (feed_url) DO UPDATE SET
+      INSERT INTO podcasts (id, user_id, title, author, artwork, feed_url)
+      VALUES ($1, $2, $3, $4, $5, $6)
+      ON CONFLICT (user_id, feed_url) DO UPDATE SET
         title = EXCLUDED.title,
         author = EXCLUDED.author,
         artwork = EXCLUDED.artwork
       `,
-      [podcast.id, podcast.title, podcast.author || '', podcast.artwork || '', podcast.feedUrl]
+      [scopedPodcastId, req.userId, podcast.title, podcast.author || '', podcast.artwork || '', podcast.feedUrl]
     );
 
     for (const ep of episodes) {
       if (!ep || !ep.audioUrl || !ep.title) continue;
 
+      const scopedEpId = scopeId(req.userId, ep.id);
+      const scopedEpPodId = scopeId(req.userId, ep.podcastId || podcast.id);
+
       await client.query(
         `
         INSERT INTO episodes (
-          id, podcast_id, podcast_title, title, description,
+          id, user_id, podcast_id, podcast_title, title, description,
           artwork, pub_date, length_minutes, audio_url,
           status, last_position, is_favorite
         )
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
-        ON CONFLICT (audio_url) DO NOTHING
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+        ON CONFLICT (user_id, audio_url) DO NOTHING
         `,
         [
-          ep.id,
-          podcast.id,
+          scopedEpId,
+          req.userId,
+          scopedEpPodId,
           ep.podcastTitle || podcast.title,
           ep.title,
           ep.description || '',
@@ -144,7 +182,7 @@ app.post('/api/podcasts', async (req, res) => {
     }
 
     await client.query('COMMIT');
-    const library = await getLibraryData();
+    const library = await getLibraryData(req.userId);
     res.status(201).json(library);
   } catch (err) {
     await client.query('ROLLBACK');
@@ -155,8 +193,8 @@ app.post('/api/podcasts', async (req, res) => {
   }
 });
 
-// Insert newly fetched episodes from a feed refresh
-app.post('/api/feeds/refresh', async (req, res) => {
+// Insert newly fetched episodes from a feed refresh for the signed-in user
+app.post('/api/feeds/refresh', requireUser, async (req, res) => {
   const { episodes = [] } = req.body;
 
   if (!Array.isArray(episodes)) {
@@ -172,19 +210,23 @@ app.post('/api/feeds/refresh', async (req, res) => {
     for (const ep of episodes) {
       if (!ep || !ep.podcastId || !ep.audioUrl || !ep.title) continue;
 
+      const scopedEpId = scopeId(req.userId, ep.id);
+      const scopedEpPodId = scopeId(req.userId, ep.podcastId);
+
       const result = await client.query(
         `
         INSERT INTO episodes (
-          id, podcast_id, podcast_title, title, description,
+          id, user_id, podcast_id, podcast_title, title, description,
           artwork, pub_date, length_minutes, audio_url,
           status, last_position, is_favorite
         )
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'new', 0, FALSE)
-        ON CONFLICT (audio_url) DO NOTHING
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'new', 0, FALSE)
+        ON CONFLICT (user_id, audio_url) DO NOTHING
         `,
         [
-          ep.id,
-          ep.podcastId,
+          scopedEpId,
+          req.userId,
+          scopedEpPodId,
           ep.podcastTitle || '',
           ep.title,
           ep.description || '',
@@ -199,7 +241,7 @@ app.post('/api/feeds/refresh', async (req, res) => {
     }
 
     await client.query('COMMIT');
-    const library = await getLibraryData();
+    const library = await getLibraryData(req.userId);
     res.json({ insertedCount, ...library });
   } catch (err) {
     await client.query('ROLLBACK');
@@ -210,9 +252,10 @@ app.post('/api/feeds/refresh', async (req, res) => {
   }
 });
 
-// Update episode status, favorite flag, playback position, or duration
-app.patch('/api/episodes/:id', async (req, res) => {
+// Update episode status, favorite flag, playback position, or duration (scoped to signed-in user)
+app.patch('/api/episodes/:id', requireUser, async (req, res) => {
   const { id } = req.params;
+  const scopedId = scopeId(req.userId, id);
   const { status, isFavorite, lastPosition, lengthMinutes } = req.body;
 
   const updates = [];
@@ -240,11 +283,11 @@ app.patch('/api/episodes/:id', async (req, res) => {
     return res.status(400).json({ error: 'No valid fields provided to update' });
   }
 
-  values.push(id);
+  values.push(scopedId, req.userId);
 
   try {
     const result = await pool.query(
-      `UPDATE episodes SET ${updates.join(', ')} WHERE id = $${idx} RETURNING id`,
+      `UPDATE episodes SET ${updates.join(', ')} WHERE id = $${idx} AND user_id = $${idx + 1} RETURNING id`,
       values
     );
 
@@ -252,23 +295,27 @@ app.patch('/api/episodes/:id', async (req, res) => {
       return res.status(404).json({ error: 'Episode not found' });
     }
 
-    res.json({ success: true, id });
+    res.json({ success: true, id: scopedId });
   } catch (err) {
     console.error('PATCH /api/episodes/:id error:', err);
     res.status(500).json({ error: 'Failed to update episode' });
   }
 });
 
-// Delete a podcast (cascades to its episodes)
-app.delete('/api/podcasts/:id', async (req, res) => {
+// Delete a podcast owned by the signed-in user (cascades to its episodes)
+app.delete('/api/podcasts/:id', requireUser, async (req, res) => {
   const { id } = req.params;
+  const scopedId = scopeId(req.userId, id);
 
   try {
-    const result = await pool.query('DELETE FROM podcasts WHERE id = $1', [id]);
+    const result = await pool.query(
+      'DELETE FROM podcasts WHERE id = $1 AND user_id = $2',
+      [scopedId, req.userId]
+    );
     if (result.rowCount === 0) {
       return res.status(404).json({ error: 'Podcast not found' });
     }
-    res.json({ success: true, id });
+    res.json({ success: true, id: scopedId });
   } catch (err) {
     console.error('DELETE /api/podcasts/:id error:', err);
     res.status(500).json({ error: 'Failed to delete podcast' });
