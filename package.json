@@ -20,6 +20,7 @@
   },
   "homepage": "https://github.com/Fredslund7889/podcast_playa#readme",
   "dependencies": {
+    "@clerk/express": "^2.1.105",
     "cors": "^2.8.6",
     "express": "^5.3.0",
     "node-fetch": "^3.3.2",
