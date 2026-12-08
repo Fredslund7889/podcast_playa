@@ -6,21 +6,51 @@ function getClerkFrontendApi(publishableKey) {
   return atob(encoded).replace(/\$$/, '');
 }
 
-function loadClerkBrowserScript(publishableKey) {
-  if (window.Clerk) return Promise.resolve(window.Clerk);
-
-  const frontendApi = getClerkFrontendApi(publishableKey);
-
+function loadScript(src, attrs = {}) {
   return new Promise((resolve, reject) => {
+    const existing = document.querySelector(`script[src="${src}"]`);
+    if (existing) {
+      if (existing.dataset.loaded === 'true') return resolve();
+      existing.addEventListener('load', () => resolve(), { once: true });
+      existing.addEventListener('error', () => reject(new Error(`Failed to load ${src}`)), { once: true });
+      return;
+    }
+
     const script = document.createElement('script');
-    script.src = `https://${frontendApi}/npm/@clerk/clerk-js@6/dist/clerk.browser.js`;
+    script.src = src;
     script.async = true;
     script.crossOrigin = 'anonymous';
-    script.setAttribute('data-clerk-publishable-key', publishableKey);
-    script.onload = () => resolve(window.Clerk);
-    script.onerror = () => reject(new Error('Failed to load Clerk browser script'));
+    Object.entries(attrs).forEach(([k, v]) => script.setAttribute(k, v));
+    script.onload = () => {
+      script.dataset.loaded = 'true';
+      resolve();
+    };
+    script.onerror = () => reject(new Error(`Failed to load ${src}`));
     document.head.appendChild(script);
   });
+}
+
+async function loadClerkV6WithUi(publishableKey) {
+  const frontendApi = getClerkFrontendApi(publishableKey);
+
+  await loadScript(
+    `https://${frontendApi}/npm/@clerk/clerk-js@6/dist/clerk.browser.js`,
+    { 'data-clerk-publishable-key': publishableKey }
+  );
+
+  // Load Clerk UI v6 bundle alongside clerk.browser.js
+  await loadScript(
+    `https://${frontendApi}/npm/@clerk/ui@6/dist/ui.browser.js`
+  );
+
+  const clerk = window.Clerk;
+  if (!clerk) {
+    throw new Error('window.Clerk was not available after loading clerk.browser.js');
+  }
+
+  const ui = window.__clerk_ui || window.ClerkUI;
+  await clerk.load(ui ? { ui } : undefined);
+  return clerk;
 }
 
 export async function initAuth({ onSignedIn, onSignedOut }) {
@@ -31,10 +61,9 @@ export async function initAuth({ onSignedIn, onSignedOut }) {
     throw new Error('Missing CLERK_PUBLISHABLE_KEY from /api/config');
   }
 
-  const clerk = await loadClerkBrowserScript(publishableKey);
-  await clerk.load();
-  console.log('Loaded Clerk version:', clerk.version);
+  const clerk = await loadClerkV6WithUi(publishableKey);
   clerkInstance = clerk;
+  console.log('Loaded Clerk version:', clerk.version);
 
   const authGate = document.getElementById('auth-gate');
   const signInContainer = document.getElementById('clerk-sign-in');
