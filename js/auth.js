@@ -32,23 +32,31 @@ function loadScript(src, attrs = {}) {
 
 async function loadClerkV6WithUi(publishableKey) {
   const frontendApi = getClerkFrontendApi(publishableKey);
+  const beforeKeys = new Set(Object.keys(window));
 
   await loadScript(
     `https://${frontendApi}/npm/@clerk/clerk-js@6/dist/clerk.browser.js`,
     { 'data-clerk-publishable-key': publishableKey }
   );
 
-  // Load Clerk UI v6 bundle alongside clerk.browser.js
   await loadScript(
     `https://${frontendApi}/npm/@clerk/ui@6/dist/ui.browser.js`
   );
+
+  const addedKeys = Object.keys(window).filter((k) => !beforeKeys.has(k));
+  console.log('New globals after loading Clerk scripts:', addedKeys);
+  console.log('Clerk UI candidates:', {
+    __clerk_ui: window.__clerk_ui,
+    ClerkUI: window.ClerkUI,
+    __clerkUI: window.__clerkUI
+  });
 
   const clerk = window.Clerk;
   if (!clerk) {
     throw new Error('window.Clerk was not available after loading clerk.browser.js');
   }
 
-  const ui = window.__clerk_ui || window.ClerkUI;
+  const ui = window.__clerk_ui || window.ClerkUI || window.__clerkUI;
   await clerk.load(ui ? { ui } : undefined);
   return clerk;
 }
