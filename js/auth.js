@@ -40,14 +40,3 @@ export async function signOutUser() {
     await clerkInstance.signOut();
   }
 }
-
-export async function getAuthHeaders() {
-  const headers = { 'Content-Type': 'application/json' };
-  if (clerkInstance?.session) {
-    const token = await clerkInstance.session.getToken();
-    if (token) {
-      headers.Authorization = `Bearer ${token}`;
-    }
-  }
-  return headers;
-}
