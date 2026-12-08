@@ -13,7 +13,7 @@ function loadClerkBrowserScript(publishableKey) {
 
   return new Promise((resolve, reject) => {
     const script = document.createElement('script');
-    script.src = `https://${frontendApi}/npm/@clerk/clerk-js@5/dist/clerk.browser.js`;
+    script.src = `https://${frontendApi}/npm/@clerk/clerk-js@6/dist/clerk.browser.js`;
     script.async = true;
     script.crossOrigin = 'anonymous';
     script.setAttribute('data-clerk-publishable-key', publishableKey);
@@ -33,6 +33,7 @@ export async function initAuth({ onSignedIn, onSignedOut }) {
 
   const clerk = await loadClerkBrowserScript(publishableKey);
   await clerk.load();
+  console.log('Loaded Clerk version:', clerk.version);
   clerkInstance = clerk;
 
   const authGate = document.getElementById('auth-gate');
